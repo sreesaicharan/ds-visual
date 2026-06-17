@@ -115,7 +115,7 @@ export function AnalyzePage({ onResult }: Props) {
 
             <div className="px-4 py-3 border-t border-slate-700/40 flex items-center justify-between">
               <span className="text-xs text-slate-600">
-                {problemText.length > 0 ? `${problemText.length} characters` : "Tip: arrays and hashmaps only in this MVP"}
+                {problemText.length > 0 ? `${problemText.length} characters` : "Supports arrays, hashmaps & linked lists"}
               </span>
               <button
                 onClick={handleAnalyze}

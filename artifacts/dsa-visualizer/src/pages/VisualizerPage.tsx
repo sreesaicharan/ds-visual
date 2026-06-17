@@ -169,7 +169,7 @@ export function VisualizerPage({ result }: Props) {
                 </div>
               )}
 
-              {state.linkedLists.length > 0 && (
+              {(state.linkedLists?.length ?? 0) > 0 && (
                 <div className="mt-4 flex flex-col gap-4">
                   {state.linkedLists.map((ll, i) => (
                     <LinkedListVisualizer key={`${ll.name}-${i}`} listState={ll} />
