@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import OpenAI from "openai";
 import { z } from "zod";
 import { SYSTEM_PROMPT, buildUserPrompt, buildRetryPrompt } from "./prompts";
 import { AnalysisError, type AnalysisResult } from "./types";
@@ -79,29 +79,36 @@ function stripMarkdownFences(raw: string): string {
     .trim();
 }
 
-async function callGemini(model: ReturnType<InstanceType<typeof GoogleGenerativeAI>["getGenerativeModel"]>, prompt: string): Promise<string> {
-  const result = await model.generateContent(prompt);
-  return result.response.text();
+async function callOpenAI(client: OpenAI, prompt: string): Promise<string> {
+  const response = await client.chat.completions.create({
+    model: "gpt-4o-mini",
+    messages: [
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: prompt },
+    ],
+    response_format: { type: "json_object" },
+    temperature: 0.2,
+  });
+  return response.choices[0]?.message?.content ?? "";
 }
 
 export async function analyzeProblem(problemText: string): Promise<AnalysisResult> {
-  const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
+  const apiKey = import.meta.env.VITE_OPENAI_API_KEY;
   if (!apiKey) {
-    throw new AnalysisError("VITE_GEMINI_API_KEY is not set. Please add it to your .env.local file.");
+    throw new AnalysisError("VITE_OPENAI_API_KEY is not set. Please add your OpenAI API key.");
   }
 
-  const genAI = new GoogleGenerativeAI(apiKey);
-  const model = genAI.getGenerativeModel({
-    model: "gemini-2.0-flash",
-    systemInstruction: SYSTEM_PROMPT,
+  const client = new OpenAI({
+    apiKey,
+    dangerouslyAllowBrowser: true,
   });
 
   let rawText: string;
   try {
-    rawText = await callGemini(model, buildUserPrompt(problemText));
+    rawText = await callOpenAI(client, buildUserPrompt(problemText));
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
-    throw new AnalysisError(`Gemini API error: ${detail}`, err);
+    throw new AnalysisError(`OpenAI API error: ${detail}`, err);
   }
 
   const stripped = stripMarkdownFences(rawText);
@@ -112,9 +119,10 @@ export async function analyzeProblem(problemText: string): Promise<AnalysisResul
   } catch {
     let retryText: string;
     try {
-      retryText = await callGemini(model, buildRetryPrompt(problemText));
+      retryText = await callOpenAI(client, buildRetryPrompt(problemText));
     } catch (err) {
-      throw new AnalysisError("Gemini API call failed on retry.", err);
+      const detail = err instanceof Error ? err.message : String(err);
+      throw new AnalysisError(`OpenAI API error on retry: ${detail}`, err);
     }
 
     const strippedRetry = stripMarkdownFences(retryText);
@@ -122,7 +130,7 @@ export async function analyzeProblem(problemText: string): Promise<AnalysisResul
       parsed = JSON.parse(strippedRetry);
     } catch (err) {
       throw new AnalysisError(
-        "Could not parse the AI response as JSON after two attempts. The model may be having trouble. Please try again.",
+        "Could not parse the AI response as JSON after two attempts. Please try again.",
         err,
       );
     }

@@ -57,7 +57,7 @@ export function AnalyzePage({ onResult }: Props) {
           </div>
           <span className="font-semibold text-slate-200 tracking-tight">DSA Visual Dry-Run</span>
           <span className="text-slate-700 mx-1">·</span>
-          <span className="text-sm text-slate-500">Powered by Gemini 2.0 Flash</span>
+          <span className="text-sm text-slate-500">Powered by GPT-4o mini</span>
         </div>
       </header>
 
