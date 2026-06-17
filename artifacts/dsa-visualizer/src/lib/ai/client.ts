@@ -100,7 +100,8 @@ export async function analyzeProblem(problemText: string): Promise<AnalysisResul
   try {
     rawText = await callGemini(model, buildUserPrompt(problemText));
   } catch (err) {
-    throw new AnalysisError("Failed to contact Gemini API. Check your API key and network connection.", err);
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new AnalysisError(`Gemini API error: ${detail}`, err);
   }
 
   const stripped = stripMarkdownFences(rawText);
