@@ -1,19 +1,73 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { motion } from "framer-motion";
-import { Loader2, AlertCircle, Zap, Code2, GitBranch } from "lucide-react";
+import { Loader2, AlertCircle, ArrowRight, Layers, Hash, Link } from "lucide-react";
 import { analyzeProblem } from "@/lib/ai/client";
 import type { AnalysisResult } from "@/lib/ai/types";
 import { AnalysisError } from "@/lib/ai/types";
 
-const EXAMPLE_PROBLEM = `Two Sum
+const EXAMPLES = {
+  array: `Two Sum
 
 Given an array of integers nums and an integer target, return indices of the two numbers such that they add up to target.
 
 Example:
 Input: nums = [2,7,11,15], target = 9
 Output: [0,1]
-Explanation: nums[0] + nums[1] = 2 + 7 = 9`;
+Explanation: nums[0] + nums[1] = 2 + 7 = 9`,
+
+  hashmap: `Group Anagrams
+
+Given an array of strings strs, group the anagrams together. Return the result in any order.
+
+Example:
+Input: strs = ["eat","tea","tan","ate","nat","bat"]
+Output: [["bat"],["nat","tan"],["ate","eat","tea"]]`,
+
+  linkedlist: `Reverse Linked List
+
+Given the head of a singly linked list, reverse the list and return the reversed list.
+
+Example:
+Input: head = [1,2,3,4,5]
+Output: [5,4,3,2,1]`,
+};
+
+const DS_CARDS = [
+  {
+    key: "array" as const,
+    icon: <Layers size={18} />,
+    label: "Arrays",
+    desc: "Sliding window, two pointers, sorting, prefix sums",
+    examples: ["Two Sum", "Max Subarray", "Best Time to Buy"],
+    accent: "#f97316",
+    bg: "rgba(249,115,22,0.08)",
+    border: "rgba(249,115,22,0.25)",
+    tag: "bg-orange-500/15 text-orange-400 border-orange-500/20",
+  },
+  {
+    key: "hashmap" as const,
+    icon: <Hash size={18} />,
+    label: "Hash Maps",
+    desc: "Frequency counts, lookups, grouping, memoization",
+    examples: ["Group Anagrams", "Contains Duplicate", "LRU Cache"],
+    accent: "#06b6d4",
+    bg: "rgba(6,182,212,0.08)",
+    border: "rgba(6,182,212,0.25)",
+    tag: "bg-cyan-500/15 text-cyan-400 border-cyan-500/20",
+  },
+  {
+    key: "linkedlist" as const,
+    icon: <Link size={18} />,
+    label: "Linked Lists",
+    desc: "Fast & slow pointers, reversal, merge, cycle detection",
+    examples: ["Reverse List", "Detect Cycle", "Merge Two Lists"],
+    accent: "#a855f7",
+    bg: "rgba(168,85,247,0.08)",
+    border: "rgba(168,85,247,0.25)",
+    tag: "bg-purple-500/15 text-purple-400 border-purple-500/20",
+  },
+];
 
 interface Props {
   onResult: (result: AnalysisResult) => void;
@@ -24,6 +78,7 @@ export function AnalyzePage({ onResult }: Props) {
   const [problemText, setProblemText] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [activeCard, setActiveCard] = useState<string | null>(null);
 
   async function handleAnalyze() {
     if (!problemText.trim()) return;
@@ -44,103 +99,165 @@ export function AnalyzePage({ onResult }: Props) {
     }
   }
 
-  function handleExample() {
-    setProblemText(EXAMPLE_PROBLEM);
+  function loadExample(key: keyof typeof EXAMPLES) {
+    setProblemText(EXAMPLES[key]);
+    setActiveCard(key);
+    setTimeout(() => {
+      document.getElementById("problem-input")?.focus();
+    }, 100);
   }
 
   return (
-    <div className="min-h-screen bg-[#090f1a] flex flex-col">
-      <header className="border-b border-slate-800/60 px-6 py-4">
-        <div className="max-w-4xl mx-auto flex items-center gap-3">
-          <div className="w-7 h-7 rounded-lg bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center">
-            <GitBranch size={14} className="text-indigo-400" />
+    <div className="min-h-screen flex flex-col" style={{ background: "#0a0e17" }}>
+      {/* Header */}
+      <header className="px-6 py-4" style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+        <div className="max-w-5xl mx-auto flex items-center gap-3">
+          <div
+            className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold"
+            style={{ background: "linear-gradient(135deg,#f97316,#a855f7)", color: "#fff" }}
+          >
+            D
           </div>
-          <span className="font-semibold text-slate-200 tracking-tight">DSA Visual Dry-Run</span>
-          <span className="text-slate-700 mx-1">·</span>
-          <span className="text-sm text-slate-500">Powered by Groq · Llama 3.3 70B</span>
+          <span className="font-semibold text-white tracking-tight text-sm">DSA Visual Dry-Run</span>
+          <span style={{ color: "rgba(255,255,255,0.1)" }} className="mx-1">·</span>
+          <span className="text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>Groq · Llama 3.3 70B</span>
         </div>
       </header>
 
-      <main className="flex-1 flex flex-col items-center justify-center px-6 py-12">
+      <main className="flex-1 flex flex-col items-center px-6 py-14">
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
-          className="w-full max-w-2xl"
+          transition={{ duration: 0.45, ease: "easeOut" }}
+          className="w-full max-w-3xl"
         >
-          <div className="text-center mb-10">
-            <h1 className="text-3xl font-bold text-slate-100 mb-3 tracking-tight">
-              Visualize your algorithm
+          {/* Hero */}
+          <div className="text-center mb-12">
+            <div
+              className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium mb-5"
+              style={{ background: "rgba(249,115,22,0.12)", color: "#fb923c", border: "1px solid rgba(249,115,22,0.2)" }}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse" />
+              Step-by-step algorithm visualizer
+            </div>
+            <h1
+              className="text-4xl font-bold tracking-tight mb-4 leading-tight"
+              style={{ color: "#fff" }}
+            >
+              Paste any DSA problem.<br />
+              <span style={{ background: "linear-gradient(90deg,#f97316,#a855f7)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
+                Watch it run.
+              </span>
             </h1>
-            <p className="text-slate-400 text-base max-w-lg mx-auto">
-              Paste a DSA problem. Get back an animated, step-by-step dry-run with code sync.
+            <p className="text-base max-w-md mx-auto" style={{ color: "rgba(255,255,255,0.4)" }}>
+              AI generates a dry-run with animated visualizers, code sync, and variable tracking — step by step.
             </p>
           </div>
 
+          {/* DS Cards */}
           <div className="grid grid-cols-3 gap-3 mb-8">
-            {[
-              { icon: <Zap size={14} />, label: "Pattern Detection" },
-              { icon: <Code2 size={14} />, label: "Code + Line Sync" },
-              { icon: <GitBranch size={14} />, label: "Array & HashMap" },
-            ].map(({ icon, label }) => (
-              <div
-                key={label}
-                className="flex items-center gap-2 bg-slate-800/40 border border-slate-700/40 rounded-lg px-3 py-2.5"
+            {DS_CARDS.map((card) => (
+              <motion.button
+                key={card.key}
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                onClick={() => loadExample(card.key)}
+                className="text-left rounded-xl p-4 transition-all"
+                style={{
+                  background: activeCard === card.key ? card.bg : "rgba(255,255,255,0.03)",
+                  border: `1px solid ${activeCard === card.key ? card.border : "rgba(255,255,255,0.07)"}`,
+                }}
               >
-                <span className="text-indigo-400">{icon}</span>
-                <span className="text-xs text-slate-400">{label}</span>
-              </div>
+                <div className="flex items-center gap-2 mb-2">
+                  <span style={{ color: card.accent }}>{card.icon}</span>
+                  <span className="text-sm font-semibold" style={{ color: "#fff" }}>{card.label}</span>
+                </div>
+                <p className="text-xs mb-3" style={{ color: "rgba(255,255,255,0.35)" }}>{card.desc}</p>
+                <div className="flex flex-col gap-1">
+                  {card.examples.map((ex) => (
+                    <span
+                      key={ex}
+                      className="text-xs px-2 py-0.5 rounded-md border w-fit"
+                      style={{ background: card.bg, color: card.accent, borderColor: card.border }}
+                    >
+                      {ex}
+                    </span>
+                  ))}
+                </div>
+                <p className="text-xs mt-3" style={{ color: card.accent, opacity: 0.7 }}>
+                  Click to load example →
+                </p>
+              </motion.button>
             ))}
           </div>
 
-          <div className="bg-slate-900/80 border border-slate-700/50 rounded-xl overflow-hidden shadow-xl">
-            <div className="px-4 py-3 border-b border-slate-700/40 flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">Problem Description</span>
-              <button
-                onClick={handleExample}
-                className="text-xs text-indigo-400 hover:text-indigo-300 transition-colors"
-              >
-                Load example (Two Sum)
-              </button>
+          {/* Input Box */}
+          <div
+            className="rounded-2xl overflow-hidden"
+            style={{ border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.02)" }}
+          >
+            <div
+              className="px-4 py-3 flex items-center justify-between"
+              style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}
+            >
+              <span className="text-xs font-medium" style={{ color: "rgba(255,255,255,0.3)" }}>
+                Problem Description
+              </span>
+              <span className="text-xs" style={{ color: "rgba(255,255,255,0.2)" }}>
+                {problemText.length > 0 ? `${problemText.length} chars` : "paste from LeetCode, HackerRank, etc."}
+              </span>
             </div>
 
             <textarea
+              id="problem-input"
               value={problemText}
-              onChange={(e) => setProblemText(e.target.value)}
-              placeholder={`Paste a DSA problem here...\n\nInclude:\n• Problem title\n• Description\n• At least one example with input/output`}
-              className="w-full bg-transparent px-4 py-4 text-sm text-slate-300 placeholder-slate-600 resize-none outline-none font-mono leading-relaxed"
-              rows={12}
+              onChange={(e) => { setProblemText(e.target.value); setActiveCard(null); }}
+              placeholder={"Paste your problem here...\n\nInclude:\n  • Problem title\n  • Description\n  • Example with input/output"}
+              className="w-full bg-transparent px-4 py-4 text-sm resize-none outline-none font-mono leading-relaxed"
+              style={{ color: "rgba(255,255,255,0.75)", caretColor: "#f97316" }}
+              rows={11}
               disabled={loading}
             />
 
-            <div className="px-4 py-3 border-t border-slate-700/40 flex items-center justify-between">
-              <span className="text-xs text-slate-600">
-                {problemText.length > 0 ? `${problemText.length} characters` : "Supports arrays, hashmaps & linked lists"}
-              </span>
-              <button
+            <div
+              className="px-4 py-3 flex items-center justify-end gap-3"
+              style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}
+            >
+              {problemText.trim() && !loading && (
+                <button
+                  onClick={() => { setProblemText(""); setActiveCard(null); }}
+                  className="text-xs transition-colors"
+                  style={{ color: "rgba(255,255,255,0.25)" }}
+                >
+                  Clear
+                </button>
+              )}
+              <motion.button
+                whileHover={!loading && problemText.trim() ? { scale: 1.03 } : {}}
+                whileTap={!loading && problemText.trim() ? { scale: 0.97 } : {}}
                 onClick={handleAnalyze}
                 disabled={loading || !problemText.trim()}
-                className="flex items-center gap-2 px-5 py-2 rounded-lg text-sm font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                className="flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-semibold transition-all disabled:opacity-30 disabled:cursor-not-allowed"
                 style={{
                   background: loading || !problemText.trim()
-                    ? "#1e293b"
-                    : "linear-gradient(135deg, #6366f1, #8b5cf6)",
+                    ? "rgba(255,255,255,0.05)"
+                    : "linear-gradient(135deg,#f97316,#a855f7)",
                   color: "#fff",
-                  boxShadow: loading || !problemText.trim() ? "none" : "0 0 20px rgba(99,102,241,0.35)",
+                  boxShadow: loading || !problemText.trim() ? "none" : "0 0 24px rgba(249,115,22,0.3)",
                 }}
               >
                 {loading ? (
                   <>
-                    <Loader2 size={15} className="animate-spin" />
+                    <Loader2 size={14} className="animate-spin" />
                     <span>Analyzing…</span>
                   </>
                 ) : (
                   <>
-                    <Zap size={15} />
                     <span>Analyze</span>
+                    <ArrowRight size={14} />
                   </>
                 )}
-              </button>
+              </motion.button>
             </div>
           </div>
 
@@ -148,7 +265,8 @@ export function AnalyzePage({ onResult }: Props) {
             <motion.div
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              className="mt-4 bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-3 flex items-start gap-3"
+              className="mt-4 rounded-xl px-4 py-3 flex items-start gap-3"
+              style={{ background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.2)" }}
             >
               <AlertCircle size={15} className="text-red-400 mt-0.5 flex-shrink-0" />
               <div className="flex-1">
@@ -162,10 +280,6 @@ export function AnalyzePage({ onResult }: Props) {
               </div>
             </motion.div>
           )}
-
-          <p className="text-center text-xs text-slate-700 mt-6">
-            Known limitation: API key is client-side. Do not use production keys.
-          </p>
         </motion.div>
       </main>
     </div>
