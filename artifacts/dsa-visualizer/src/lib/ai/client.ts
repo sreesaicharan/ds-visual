@@ -81,7 +81,7 @@ function stripMarkdownFences(raw: string): string {
 
 async function callOpenAI(client: OpenAI, prompt: string): Promise<string> {
   const response = await client.chat.completions.create({
-    model: "grok-3-mini",
+    model: "llama-3.3-70b-versatile",
     messages: [
       { role: "system", content: SYSTEM_PROMPT },
       { role: "user", content: prompt },
@@ -93,14 +93,14 @@ async function callOpenAI(client: OpenAI, prompt: string): Promise<string> {
 }
 
 export async function analyzeProblem(problemText: string): Promise<AnalysisResult> {
-  const apiKey = import.meta.env.VITE_GROK_API_KEY;
+  const apiKey = import.meta.env.VITE_GROQ_API_KEY;
   if (!apiKey) {
-    throw new AnalysisError("VITE_GROK_API_KEY is not set. Please add your Grok API key.");
+    throw new AnalysisError("VITE_GROQ_API_KEY is not set. Please add your Groq API key.");
   }
 
   const client = new OpenAI({
     apiKey,
-    baseURL: "https://api.x.ai/v1",
+    baseURL: "https://api.groq.com/openai/v1",
     dangerouslyAllowBrowser: true,
   });
 
@@ -109,7 +109,7 @@ export async function analyzeProblem(problemText: string): Promise<AnalysisResul
     rawText = await callOpenAI(client, buildUserPrompt(problemText));
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
-    throw new AnalysisError(`Grok API error: ${detail}`, err);
+    throw new AnalysisError(`Groq API error: ${detail}`, err);
   }
 
   const stripped = stripMarkdownFences(rawText);
@@ -123,7 +123,7 @@ export async function analyzeProblem(problemText: string): Promise<AnalysisResul
       retryText = await callOpenAI(client, buildRetryPrompt(problemText));
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
-      throw new AnalysisError(`Grok API error on retry: ${detail}`, err);
+      throw new AnalysisError(`Groq API error on retry: ${detail}`, err);
     }
 
     const strippedRetry = stripMarkdownFences(retryText);

@@ -57,7 +57,7 @@ export function AnalyzePage({ onResult }: Props) {
           </div>
           <span className="font-semibold text-slate-200 tracking-tight">DSA Visual Dry-Run</span>
           <span className="text-slate-700 mx-1">·</span>
-          <span className="text-sm text-slate-500">Powered by Grok 3 Mini</span>
+          <span className="text-sm text-slate-500">Powered by Groq · Llama 3.3 70B</span>
         </div>
       </header>
 
