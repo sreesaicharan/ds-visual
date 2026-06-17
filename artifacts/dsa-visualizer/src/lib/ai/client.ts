@@ -3,40 +3,44 @@ import { z } from "zod";
 import { SYSTEM_PROMPT, buildUserPrompt, buildRetryPrompt } from "./prompts";
 import { AnalysisError, type AnalysisResult } from "./types";
 
+const coercedBool = z.union([z.boolean(), z.number(), z.string()]).transform(
+  (v) => v === true || v === 1 || v === "true" || v === "1",
+);
+
 const cellSchema = z.object({
-  value: z.union([z.string(), z.number()]),
-  highlighted: z.boolean(),
+  value: z.union([z.string(), z.number()]).transform(String),
+  highlighted: coercedBool,
   color: z.string().optional(),
 });
 
 const pointerSchema = z.object({
-  name: z.string(),
-  index: z.number(),
-  color: z.string(),
+  name: z.coerce.string(),
+  index: z.coerce.number(),
+  color: z.string().default("#6366f1"),
 });
 
 const arrayStateSchema = z.object({
-  name: z.string(),
+  name: z.coerce.string(),
   cells: z.array(cellSchema),
   pointers: z.array(pointerSchema),
 });
 
 const hashMapEntrySchema = z.object({
-  key: z.string(),
-  value: z.union([z.string(), z.number()]),
-  highlighted: z.boolean(),
+  key: z.union([z.string(), z.number()]).transform(String),
+  value: z.union([z.string(), z.number()]).transform(String),
+  highlighted: coercedBool,
   color: z.string().optional(),
 });
 
 const hashMapStateSchema = z.object({
-  name: z.string(),
+  name: z.coerce.string(),
   entries: z.array(hashMapEntrySchema),
 });
 
 const variableSchema = z.object({
-  name: z.string(),
+  name: z.coerce.string(),
   value: z.union([z.string(), z.number(), z.boolean(), z.null()]),
-  changed: z.boolean(),
+  changed: coercedBool,
 });
 
 const stepStateSchema = z.object({
