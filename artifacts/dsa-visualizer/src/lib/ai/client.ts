@@ -49,30 +49,32 @@ const stepStateSchema = z.object({
   variables: z.array(variableSchema),
 });
 
+const cs = z.coerce.string(); // shorthand used throughout
+
 const dryRunStepSchema = z.object({
-  stepNumber: z.number(),
-  description: z.string(),
-  codeLineStart: z.number(),
-  codeLineEnd: z.number(),
+  stepNumber: z.coerce.number(),
+  description: cs,
+  codeLineStart: z.coerce.number(),
+  codeLineEnd: z.coerce.number(),
   state: stepStateSchema,
 });
 
 const complexitySchema = z.object({
-  time: z.string(),
-  space: z.string(),
-  explanation: z.string(),
+  time: cs,
+  space: cs,
+  explanation: cs,
 });
 
 const analysisResultSchema = z.object({
-  pattern: z.string(),
-  patternExplanation: z.string(),
-  intuition: z.string(),
+  pattern: cs,
+  patternExplanation: cs,
+  intuition: cs,
   complexity: complexitySchema,
-  keyInsights: z.array(z.string()),
-  commonMistakes: z.array(z.string()),
-  edgeCases: z.array(z.string()),
-  memoryHook: z.string(),
-  code: z.string(),
+  keyInsights: z.array(cs),
+  commonMistakes: z.array(cs),
+  edgeCases: z.array(cs),
+  memoryHook: cs,
+  code: cs,
   dryRun: z.array(dryRunStepSchema),
 });
 
