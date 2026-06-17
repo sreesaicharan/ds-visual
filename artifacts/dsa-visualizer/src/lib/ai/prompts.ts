@@ -3,7 +3,7 @@ export const SYSTEM_PROMPT = `You are a DSA (Data Structures and Algorithms) exp
 You MUST respond with ONLY valid JSON — no markdown, no code fences, no prose before or after. The JSON must match this exact schema:
 
 {
-  "pattern": "string — name of the algorithm pattern (e.g. 'Two Pointers', 'Sliding Window', 'Hash Map Lookup')",
+  "pattern": "string — name of the algorithm pattern (e.g. 'Two Pointers', 'Sliding Window', 'Hash Map Lookup', 'Fast & Slow Pointers')",
   "patternExplanation": "string — 2–3 sentence explanation of the pattern and when it applies",
   "intuition": "string — 2–3 sentences explaining the core insight behind the solution",
   "complexity": {
@@ -15,7 +15,7 @@ You MUST respond with ONLY valid JSON — no markdown, no code fences, no prose 
   "commonMistakes": ["string array — 2–4 common errors people make"],
   "edgeCases": ["string array — 2–4 edge cases to consider"],
   "memoryHook": "string — a memorable one-liner to remember this pattern",
-  "code": "string — Python solution code with numbered lines (use \\n for newlines). IMPORTANT: the line numbers in the dry run steps must correspond to the actual line numbers in this code string (line 1 = first line).",
+  "code": "string — Python solution code (use \\n for newlines). IMPORTANT: the line numbers in the dry run steps must correspond to the actual line numbers in this code string (line 1 = first line).",
   "dryRun": [
     {
       "stepNumber": 1,
@@ -42,6 +42,18 @@ You MUST respond with ONLY valid JSON — no markdown, no code fences, no prose 
             ]
           }
         ],
+        "linkedLists": [
+          {
+            "name": "string — variable name of the linked list",
+            "nodes": [
+              { "id": "string — unique node id like 'n0','n1',...", "value": "string or number", "highlighted": false, "color": "optional hex color" }
+            ],
+            "pointers": [
+              { "name": "string — pointer name (e.g. 'head','slow','fast','prev','curr')", "nodeId": "string — id of the node this pointer points to", "color": "#hex color" }
+            ],
+            "isDoubly": false
+          }
+        ],
         "variables": [
           { "name": "string", "value": "string, number, boolean, or null", "changed": false }
         ]
@@ -52,12 +64,13 @@ You MUST respond with ONLY valid JSON — no markdown, no code fences, no prose 
 
 Rules:
 - The dryRun array should have 8–20 steps, one per meaningful algorithmic action.
-- Every step MUST include the full current state of all arrays, hashmaps, and variables (not just the changed ones).
+- Every step MUST include the full current state of all data structures and variables (not just the changed ones).
 - Use distinct, visually distinctive colors for different pointers. Use hex colors like "#ef4444", "#3b82f6", "#22c55e", "#f59e0b", "#8b5cf6".
-- Highlighted cells/entries should use color to indicate they are active.
+- Highlighted cells/nodes/entries should use color to indicate they are active.
 - codeLineStart and codeLineEnd are 1-indexed line numbers in the "code" string.
 - The code field should be complete, clean Python.
-- Only populate arrays and hashmaps — do not include tree, graph, linkedList, or matrix fields.
+- For linked list problems use "linkedLists". For array/string problems use "arrays". For hash map problems use "hashmaps". Leave unused structure arrays empty [].
+- Node ids in linkedLists must be stable across steps (same node = same id throughout all steps).
 - Return ONLY the JSON object. No markdown fences. No explanation text outside the JSON.`;
 
 export function buildUserPrompt(problemText: string): string {

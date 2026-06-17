@@ -46,13 +46,34 @@ const hashMapStateSchema = z.object({
 
 const variableSchema = z.object({
   name: anyStr,
-  value: z.any(),
+  value: z.any().transform((v) => (v ?? null) as string | number | boolean | null),
   changed: anyBool,
+});
+
+const linkedListNodeSchema = z.object({
+  id: anyStr,
+  value: anyStr,
+  highlighted: anyBool,
+  color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
+});
+
+const linkedListPointerSchema = z.object({
+  name: anyStr,
+  nodeId: anyStr,
+  color: z.any().transform((v) => (typeof v === "string" && v ? v : "#6366f1")),
+});
+
+const linkedListStateSchema = z.object({
+  name: anyStr,
+  nodes: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(linkedListNodeSchema)),
+  pointers: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(linkedListPointerSchema)),
+  isDoubly: z.any().transform((v) => Boolean(v)).optional(),
 });
 
 const stepStateSchema = z.object({
   arrays: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(arrayStateSchema)),
   hashmaps: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(hashMapStateSchema)),
+  linkedLists: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(linkedListStateSchema)),
   variables: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(variableSchema)),
 });
 

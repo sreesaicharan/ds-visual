@@ -28,6 +28,26 @@ export interface HashMapState {
   entries: HashMapEntry[];
 }
 
+export interface LinkedListNode {
+  id: string;
+  value: string | number;
+  highlighted: boolean;
+  color?: string;
+}
+
+export interface LinkedListPointer {
+  name: string;
+  nodeId: string;
+  color: string;
+}
+
+export interface LinkedListState {
+  name: string;
+  nodes: LinkedListNode[];
+  pointers: LinkedListPointer[];
+  isDoubly?: boolean;
+}
+
 export interface Variable {
   name: string;
   value: string | number | boolean | null;
@@ -37,10 +57,10 @@ export interface Variable {
 export interface StepState {
   arrays: ArrayState[];
   hashmaps: HashMapState[];
+  linkedLists: LinkedListState[];
   variables: Variable[];
   tree?: unknown;
   graph?: unknown;
-  linkedList?: unknown;
   matrix?: unknown;
 }
 

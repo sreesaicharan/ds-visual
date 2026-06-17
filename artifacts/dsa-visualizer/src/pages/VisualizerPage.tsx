@@ -5,6 +5,7 @@ import { ArrowLeft, GitBranch } from "lucide-react";
 import type { AnalysisResult } from "@/lib/ai/types";
 import { ArrayVisualizer } from "@/components/ArrayVisualizer";
 import { HashMapVisualizer } from "@/components/HashMapVisualizer";
+import { LinkedListVisualizer } from "@/components/LinkedListVisualizer";
 import { CodePanel } from "@/components/CodePanel";
 import { VariablesPanel } from "@/components/VariablesPanel";
 import { StepControls } from "@/components/StepControls";
@@ -164,6 +165,14 @@ export function VisualizerPage({ result }: Props) {
                 <div className="mt-4 flex flex-wrap gap-6">
                   {state.hashmaps.map((hm, i) => (
                     <HashMapVisualizer key={`${hm.name}-${i}`} hashMapState={hm} />
+                  ))}
+                </div>
+              )}
+
+              {state.linkedLists.length > 0 && (
+                <div className="mt-4 flex flex-col gap-4">
+                  {state.linkedLists.map((ll, i) => (
+                    <LinkedListVisualizer key={`${ll.name}-${i}`} listState={ll} />
                   ))}
                 </div>
               )}
