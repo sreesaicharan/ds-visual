@@ -3,79 +3,84 @@ import { z } from "zod";
 import { SYSTEM_PROMPT, buildUserPrompt, buildRetryPrompt } from "./prompts";
 import { AnalysisError, type AnalysisResult } from "./types";
 
-const coercedBool = z.union([z.boolean(), z.number(), z.string()]).transform(
-  (v) => v === true || v === 1 || v === "true" || v === "1",
+// Helpers that accept ANY value and never throw "Invalid input"
+const anyStr = z.any().transform((v) => (v == null ? "" : String(v)));
+const anyNum = z.any().transform((v) => (v == null ? 0 : Number(v)));
+const anyBool = z.any().transform((v) => {
+  if (v == null || v === false || v === 0 || v === "false" || v === "0") return false;
+  return true;
+});
+const anyStrArr = z.any().transform((v) =>
+  Array.isArray(v) ? v.map((x: unknown) => (x == null ? "" : String(x))) : [],
 );
 
 const cellSchema = z.object({
-  value: z.union([z.string(), z.number()]).transform(String),
-  highlighted: coercedBool,
-  color: z.string().optional(),
+  value: anyStr,
+  highlighted: anyBool,
+  color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
 });
 
 const pointerSchema = z.object({
-  name: z.coerce.string(),
-  index: z.coerce.number(),
-  color: z.string().default("#6366f1"),
+  name: anyStr,
+  index: anyNum,
+  color: z.any().transform((v) => (typeof v === "string" && v ? v : "#6366f1")),
 });
 
 const arrayStateSchema = z.object({
-  name: z.coerce.string(),
-  cells: z.array(cellSchema),
-  pointers: z.array(pointerSchema),
+  name: anyStr,
+  cells: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(cellSchema)),
+  pointers: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(pointerSchema)),
 });
 
 const hashMapEntrySchema = z.object({
-  key: z.union([z.string(), z.number()]).transform(String),
-  value: z.union([z.string(), z.number()]).transform(String),
-  highlighted: coercedBool,
-  color: z.string().optional(),
+  key: anyStr,
+  value: anyStr,
+  highlighted: anyBool,
+  color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
 });
 
 const hashMapStateSchema = z.object({
-  name: z.coerce.string(),
-  entries: z.array(hashMapEntrySchema),
+  name: anyStr,
+  entries: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(hashMapEntrySchema)),
 });
 
 const variableSchema = z.object({
-  name: z.coerce.string(),
-  value: z.union([z.string(), z.number(), z.boolean(), z.null()]),
-  changed: coercedBool,
+  name: anyStr,
+  value: z.any(),
+  changed: anyBool,
 });
 
 const stepStateSchema = z.object({
-  arrays: z.array(arrayStateSchema),
-  hashmaps: z.array(hashMapStateSchema),
-  variables: z.array(variableSchema),
+  arrays: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(arrayStateSchema)),
+  hashmaps: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(hashMapStateSchema)),
+  variables: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(variableSchema)),
 });
 
-const cs = z.coerce.string(); // shorthand used throughout
-
 const dryRunStepSchema = z.object({
-  stepNumber: z.coerce.number(),
-  description: cs,
-  codeLineStart: z.coerce.number(),
-  codeLineEnd: z.coerce.number(),
-  state: stepStateSchema,
+  stepNumber: anyNum,
+  description: anyStr,
+  codeLineStart: anyNum,
+  codeLineEnd: anyNum,
+  state: z.any().transform((v) => (v && typeof v === "object" ? v : {})).pipe(stepStateSchema),
 });
 
 const complexitySchema = z.object({
-  time: cs,
-  space: cs,
-  explanation: cs,
+  time: anyStr,
+  space: anyStr,
+  explanation: anyStr,
 });
 
 const analysisResultSchema = z.object({
-  pattern: cs,
-  patternExplanation: cs,
-  intuition: cs,
-  complexity: complexitySchema,
-  keyInsights: z.array(cs),
-  commonMistakes: z.array(cs),
-  edgeCases: z.array(cs),
-  memoryHook: cs,
-  code: cs,
-  dryRun: z.array(dryRunStepSchema),
+  pattern: anyStr,
+  patternExplanation: anyStr,
+  intuition: anyStr,
+  complexity: z.any().transform((v) => (v && typeof v === "object" ? v : {})).pipe(complexitySchema),
+  keyInsights: anyStrArr,
+  commonMistakes: anyStrArr,
+  edgeCases: anyStrArr,
+  memoryHook: anyStr,
+  code: anyStr,
+  dryRun: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(dryRunStepSchema)),
 });
 
 function stripMarkdownFences(raw: string): string {
