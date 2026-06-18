@@ -1,9 +1,48 @@
 import { Router } from "express";
 import OpenAI from "openai";
+import { createHash } from "crypto";
 
 const router = Router();
 
-// ── System prompt (mirrored from dsa-visualizer prompts.ts) ──────────────
+// ── Model cascade: best quality first, higher-limit fallback on 429 ────────
+// llama-3.3-70b-versatile : 100K TPD  (free tier)
+// llama-3.1-8b-instant    : 500K TPD  (free tier) — 5× more headroom
+const MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"] as const;
+
+// ── In-memory response cache (survives until server restarts) ─────────────
+// Key = SHA-256 of normalised problem text. Saves tokens on repeated runs.
+interface CacheEntry {
+  result: unknown;
+  ts: number;
+  model: string;
+}
+const CACHE_TTL_MS = 48 * 60 * 60 * 1000; // 48 h
+const responseCache = new Map<string, CacheEntry>();
+
+function cacheKey(text: string): string {
+  return createHash("sha256").update(text.trim().toLowerCase()).digest("hex");
+}
+
+function getCached(text: string): CacheEntry | undefined {
+  const entry = responseCache.get(cacheKey(text));
+  if (!entry) return undefined;
+  if (Date.now() - entry.ts > CACHE_TTL_MS) {
+    responseCache.delete(cacheKey(text));
+    return undefined;
+  }
+  return entry;
+}
+
+function setCache(text: string, result: unknown, model: string): void {
+  // Cap cache size at 200 entries (evict oldest first)
+  if (responseCache.size >= 200) {
+    const oldest = [...responseCache.entries()].sort((a, b) => a[1].ts - b[1].ts)[0];
+    if (oldest) responseCache.delete(oldest[0]);
+  }
+  responseCache.set(cacheKey(text), { result, ts: Date.now(), model });
+}
+
+// ── System prompt ──────────────────────────────────────────────────────────
 const SYSTEM_PROMPT = `You are a DSA (Data Structures and Algorithms) expert. Analyze a programming problem and produce a structured dry-run of the algorithm.
 
 Respond with ONLY valid JSON matching this exact schema (no markdown, no code fences):
@@ -69,6 +108,19 @@ function stripFences(raw: string): string {
   return raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/i, "").trim();
 }
 
+function isRateLimitError(err: unknown): boolean {
+  if (err instanceof Error) {
+    const msg = err.message.toLowerCase();
+    if (msg.includes("429") || msg.includes("rate limit") || msg.includes("tpd") || msg.includes("token")) {
+      return true;
+    }
+  }
+  // OpenAI SDK wraps status codes
+  const e = err as { status?: number };
+  return e?.status === 429;
+}
+
+// ── Route ──────────────────────────────────────────────────────────────────
 router.post("/analyze", async (req, res) => {
   const apiKey = process.env["GROQ_API_KEY"] ?? process.env["VITE_GROQ_API_KEY"];
   if (!apiKey) {
@@ -82,14 +134,19 @@ router.post("/analyze", async (req, res) => {
     return;
   }
 
-  const client = new OpenAI({
-    apiKey,
-    baseURL: "https://api.groq.com/openai/v1",
-  });
+  // ── Cache hit ────────────────────────────────────────────────────────────
+  const cached = getCached(problemText);
+  if (cached) {
+    req.log.info({ model: cached.model }, "analyze: cache hit");
+    res.json({ result: cached.result, cached: true, model: cached.model });
+    return;
+  }
 
-  async function callGroq(prompt: string): Promise<string> {
+  const client = new OpenAI({ apiKey, baseURL: "https://api.groq.com/openai/v1" });
+
+  async function callModel(model: string, prompt: string): Promise<string> {
     const response = await client.chat.completions.create({
-      model: "llama-3.3-70b-versatile",
+      model,
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: prompt },
@@ -100,28 +157,59 @@ router.post("/analyze", async (req, res) => {
     return response.choices[0]?.message?.content ?? "";
   }
 
+  // ── Model cascade with 429 fallback ────────────────────────────────────
+  async function callWithFallback(prompt: string): Promise<{ text: string; model: string }> {
+    let lastErr: unknown;
+    for (const model of MODELS) {
+      try {
+        const text = await callModel(model, prompt);
+        return { text, model };
+      } catch (err) {
+        lastErr = err;
+        if (isRateLimitError(err) && model !== MODELS[MODELS.length - 1]) {
+          req.log.warn({ model }, "analyze: 429 on model, trying fallback");
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw lastErr;
+  }
+
   let rawText: string;
+  let usedModel: string;
   try {
-    rawText = await callGroq(buildUserPrompt(problemText));
+    const result = await callWithFallback(buildUserPrompt(problemText));
+    rawText = result.text;
+    usedModel = result.model;
   } catch (err) {
-    req.log.error({ err }, "Groq API error (first attempt)");
+    req.log.error({ err }, "analyze: all models failed");
     const detail = err instanceof Error ? err.message : String(err);
-    res.status(502).json({ error: `Groq API error: ${detail}` });
+    if (isRateLimitError(err)) {
+      res.status(429).json({
+        error:
+          "The service has hit its daily AI token limit. Please try again in a few hours, or come back tomorrow.",
+      });
+    } else {
+      res.status(502).json({ error: `AI API error: ${detail}` });
+    }
     return;
   }
 
+  // ── Parse JSON (with one retry on malformed output) ─────────────────────
   let parsed: unknown;
   try {
     parsed = JSON.parse(stripFences(rawText));
   } catch {
-    // Retry once
     let retryText: string;
     try {
-      retryText = await callGroq(buildRetryPrompt(problemText));
+      const result = await callWithFallback(buildRetryPrompt(problemText));
+      retryText = result.text;
+      usedModel = result.model;
     } catch (err) {
-      req.log.error({ err }, "Groq API error (retry)");
+      req.log.error({ err }, "analyze: retry failed");
       const detail = err instanceof Error ? err.message : String(err);
-      res.status(502).json({ error: `Groq API error on retry: ${detail}` });
+      res.status(502).json({ error: `AI API error on retry: ${detail}` });
       return;
     }
 
@@ -135,7 +223,9 @@ router.post("/analyze", async (req, res) => {
     }
   }
 
-  res.json({ result: parsed });
+  setCache(problemText, parsed, usedModel);
+  req.log.info({ model: usedModel }, "analyze: success");
+  res.json({ result: parsed, cached: false, model: usedModel });
 });
 
 export default router;
