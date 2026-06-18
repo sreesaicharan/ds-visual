@@ -108,12 +108,61 @@ const graphStateSchema = z.object({
   directed: z.any().transform((v) => Boolean(v)).optional(),
 });
 
+const matrixCellSchema = z.object({
+  value: anyStr,
+  highlighted: anyBool,
+  color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
+  visited: z.any().transform((v) => Boolean(v)).optional(),
+});
+
+const matrixPointerSchema = z.object({
+  name: anyStr,
+  row: anyNum,
+  col: anyNum,
+  color: z.any().transform((v) => (typeof v === "string" && v ? v : "#e879f9")),
+});
+
+const matrixStateSchema = z.object({
+  name: anyStr,
+  cells: z.any().transform((v) =>
+    Array.isArray(v) ? v.map((row: unknown) => (Array.isArray(row) ? row : [])) : [],
+  ).pipe(z.array(z.any().transform((row: unknown) => (Array.isArray(row) ? row : [])).pipe(z.array(matrixCellSchema)))),
+  pointers: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(matrixPointerSchema)),
+});
+
+const stackItemSchema = z.object({
+  value: anyStr,
+  highlighted: anyBool,
+  color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
+});
+
+const stackStateSchema = z.object({
+  name: anyStr,
+  items: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(stackItemSchema)),
+  lastAction: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
+});
+
+const queueItemSchema = z.object({
+  value: anyStr,
+  highlighted: anyBool,
+  color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
+});
+
+const queueStateSchema = z.object({
+  name: anyStr,
+  items: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(queueItemSchema)),
+  lastAction: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
+});
+
 const stepStateSchema = z.object({
   arrays: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(arrayStateSchema)),
   hashmaps: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(hashMapStateSchema)),
   linkedLists: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(linkedListStateSchema)),
   trees: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(treeStateSchema)),
   graphs: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(graphStateSchema)),
+  matrices: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(matrixStateSchema)),
+  stacks: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(stackStateSchema)),
+  queues: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(queueStateSchema)),
   variables: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(variableSchema)),
 });
 
@@ -142,6 +191,15 @@ const analysisResultSchema = z.object({
   memoryHook: anyStr,
   code: anyStr,
   javaCode: anyStr,
+  cppCode: anyStr,
+  similarProblems: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(
+    z.array(z.object({
+      title: anyStr,
+      pattern: anyStr,
+      difficulty: anyStr,
+      why: anyStr,
+    }))
+  ),
   dryRun: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(dryRunStepSchema)),
 });
 

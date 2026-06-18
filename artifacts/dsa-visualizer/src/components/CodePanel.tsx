@@ -3,17 +3,24 @@ import { useEffect, useRef, useState } from "react";
 interface Props {
   code: string;
   javaCode: string;
+  cppCode: string;
   highlightStart: number;
   highlightEnd: number;
 }
 
-type Lang = "python" | "java";
+type Lang = "python" | "java" | "cpp";
 
-export function CodePanel({ code, javaCode, highlightStart, highlightEnd }: Props) {
+const LANG_LABELS: Record<Lang, { label: string; file: string }> = {
+  python: { label: "Python", file: "solution.py" },
+  java: { label: "Java", file: "Solution.java" },
+  cpp: { label: "C++", file: "solution.cpp" },
+};
+
+export function CodePanel({ code, javaCode, cppCode, highlightStart, highlightEnd }: Props) {
   const [lang, setLang] = useState<Lang>("python");
   const activeLineRef = useRef<HTMLDivElement>(null);
 
-  const activeCode = lang === "python" ? code : javaCode;
+  const activeCode = lang === "python" ? code : lang === "java" ? javaCode : cppCode;
   const lines = activeCode.split("\n");
 
   useEffect(() => {
@@ -32,36 +39,34 @@ export function CodePanel({ code, javaCode, highlightStart, highlightEnd }: Prop
         className="px-4 py-2.5 flex items-center gap-3 flex-shrink-0"
         style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}
       >
-        {/* Traffic lights */}
         <div className="flex items-center gap-1.5">
           <div className="w-2.5 h-2.5 rounded-full" style={{ background: "#ff5f57" }} />
           <div className="w-2.5 h-2.5 rounded-full" style={{ background: "#febc2e" }} />
           <div className="w-2.5 h-2.5 rounded-full" style={{ background: "#28c840" }} />
         </div>
 
-        {/* Language tabs */}
         <div
           className="flex items-center rounded-lg p-0.5 ml-2"
           style={{ background: "rgba(255,255,255,0.05)" }}
         >
-          {(["python", "java"] as Lang[]).map((l) => (
+          {(Object.keys(LANG_LABELS) as Lang[]).map((l) => (
             <button
               key={l}
               onClick={() => setLang(l)}
               className="px-3 py-1 rounded-md text-xs font-semibold transition-all"
               style={{
                 background: lang === l ? "rgba(255,255,255,0.1)" : "transparent",
-                color: lang === l ? "#fff" : "rgba(255,255,255,0.35)",
+                color: lang === l ? "#fff" : "rgba(255,255,255,0.3)",
                 letterSpacing: "0.02em",
               }}
             >
-              {l === "python" ? "Python" : "Java"}
+              {LANG_LABELS[l].label}
             </button>
           ))}
         </div>
 
-        <span className="ml-auto text-xs font-mono" style={{ color: "rgba(255,255,255,0.2)" }}>
-          {lang === "python" ? "solution.py" : "Solution.java"}
+        <span className="ml-auto text-xs font-mono" style={{ color: "rgba(255,255,255,0.18)" }}>
+          {LANG_LABELS[lang].file}
         </span>
       </div>
 
@@ -101,16 +106,13 @@ export function CodePanel({ code, javaCode, highlightStart, highlightEnd }: Prop
         </pre>
       </div>
 
-      {lang === "java" && (
+      {lang !== "python" && (
         <div
-          className="px-4 py-2 flex items-center gap-2 flex-shrink-0"
+          className="px-4 py-2 flex-shrink-0"
           style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}
         >
-          <span
-            className="text-xs px-2 py-0.5 rounded"
-            style={{ background: "rgba(245,158,11,0.1)", color: "#fbbf24" }}
-          >
-            ℹ Line sync follows Python — switch tabs to see step highlights
+          <span className="text-xs" style={{ color: "rgba(255,255,255,0.2)" }}>
+            ℹ Line sync follows Python tab
           </span>
         </div>
       )}

@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
-import { motion } from "framer-motion";
-import { Loader2, AlertCircle, ArrowRight, Layers, Hash, Link, GitBranch, Share2 } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Loader2, AlertCircle, ArrowRight, Layers, Hash, Link, GitBranch, Share2, Clock, Trash2, ChevronDown } from "lucide-react";
 import { analyzeProblem } from "@/lib/ai/client";
 import type { AnalysisResult } from "@/lib/ai/types";
 import { AnalysisError } from "@/lib/ai/types";
+import type { HistoryEntry } from "@/hooks/useHistory";
 
 const EXAMPLES = {
   array: `Two Sum
@@ -107,16 +108,31 @@ const DS_CARDS = [
   },
 ];
 
-interface Props {
-  onResult: (result: AnalysisResult) => void;
+function timeAgo(ts: number): string {
+  const diff = Date.now() - ts;
+  const mins = Math.floor(diff / 60000);
+  const hours = Math.floor(diff / 3600000);
+  const days = Math.floor(diff / 86400000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  if (hours < 24) return `${hours}h ago`;
+  return `${days}d ago`;
 }
 
-export function AnalyzePage({ onResult }: Props) {
+interface Props {
+  onResult: (result: AnalysisResult) => void;
+  history: HistoryEntry[];
+  addToHistory: (result: AnalysisResult, problemText: string) => void;
+  removeFromHistory: (id: string) => void;
+}
+
+export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory }: Props) {
   const [, setLocation] = useLocation();
   const [problemText, setProblemText] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeCard, setActiveCard] = useState<string | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
 
   async function handleAnalyze() {
     if (!problemText.trim()) return;
@@ -124,6 +140,7 @@ export function AnalyzePage({ onResult }: Props) {
     setError(null);
     try {
       const result = await analyzeProblem(problemText);
+      addToHistory(result, problemText);
       onResult(result);
       setLocation("/visualize");
     } catch (err) {
@@ -145,6 +162,11 @@ export function AnalyzePage({ onResult }: Props) {
     }, 100);
   }
 
+  function restoreHistory(entry: HistoryEntry) {
+    onResult(entry.result);
+    setLocation("/visualize");
+  }
+
   return (
     <div className="min-h-screen flex flex-col" style={{ background: "#0a0e17" }}>
       {/* Header */}
@@ -162,7 +184,7 @@ export function AnalyzePage({ onResult }: Props) {
         </div>
       </header>
 
-      <main className="flex-1 flex flex-col items-center px-6 py-14">
+      <main className="flex-1 flex flex-col items-center px-6 py-12">
         <motion.div
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
@@ -170,7 +192,7 @@ export function AnalyzePage({ onResult }: Props) {
           className="w-full max-w-3xl"
         >
           {/* Hero */}
-          <div className="text-center mb-12">
+          <div className="text-center mb-10">
             <div
               className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium mb-5"
               style={{ background: "rgba(249,115,22,0.12)", color: "#fb923c", border: "1px solid rgba(249,115,22,0.2)" }}
@@ -178,10 +200,7 @@ export function AnalyzePage({ onResult }: Props) {
               <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse" />
               Step-by-step algorithm visualizer
             </div>
-            <h1
-              className="text-4xl font-bold tracking-tight mb-4 leading-tight"
-              style={{ color: "#fff" }}
-            >
+            <h1 className="text-4xl font-bold tracking-tight mb-4 leading-tight" style={{ color: "#fff" }}>
               Paste any DSA problem.<br />
               <span style={{ background: "linear-gradient(90deg,#f97316,#a855f7)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
                 Watch it run.
@@ -200,30 +219,30 @@ export function AnalyzePage({ onResult }: Props) {
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
                 onClick={() => loadExample(card.key)}
-                className="text-left rounded-xl p-4 transition-all"
+                className="text-left rounded-xl p-3 transition-all"
                 style={{
                   background: activeCard === card.key ? card.bg : "rgba(255,255,255,0.03)",
                   border: `1px solid ${activeCard === card.key ? card.border : "rgba(255,255,255,0.07)"}`,
                 }}
               >
-                <div className="flex items-center gap-2 mb-2">
+                <div className="flex items-center gap-1.5 mb-1.5">
                   <span style={{ color: card.accent }}>{card.icon}</span>
-                  <span className="text-sm font-semibold" style={{ color: "#fff" }}>{card.label}</span>
+                  <span className="text-xs font-semibold" style={{ color: "#fff" }}>{card.label}</span>
                 </div>
-                <p className="text-xs mb-3" style={{ color: "rgba(255,255,255,0.35)" }}>{card.desc}</p>
+                <p className="text-xs mb-2" style={{ color: "rgba(255,255,255,0.3)", fontSize: 10, lineHeight: "1.4" }}>{card.desc}</p>
                 <div className="flex flex-col gap-1">
                   {card.examples.map((ex) => (
                     <span
                       key={ex}
-                      className="text-xs px-2 py-0.5 rounded-md border w-fit"
-                      style={{ background: card.bg, color: card.accent, borderColor: card.border }}
+                      className="text-xs px-1.5 py-0.5 rounded w-fit"
+                      style={{ background: card.bg, color: card.accent, border: `1px solid ${card.border}`, fontSize: 9, lineHeight: "14px" }}
                     >
                       {ex}
                     </span>
                   ))}
                 </div>
-                <p className="text-xs mt-3" style={{ color: card.accent, opacity: 0.7 }}>
-                  Click to load example →
+                <p className="text-xs mt-2" style={{ color: card.accent, opacity: 0.6, fontSize: 9 }}>
+                  Click to load →
                 </p>
               </motion.button>
             ))}
@@ -231,7 +250,7 @@ export function AnalyzePage({ onResult }: Props) {
 
           {/* Input Box */}
           <div
-            className="rounded-2xl overflow-hidden"
+            className="rounded-2xl overflow-hidden mb-4"
             style={{ border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.02)" }}
           >
             <div
@@ -285,15 +304,9 @@ export function AnalyzePage({ onResult }: Props) {
                 }}
               >
                 {loading ? (
-                  <>
-                    <Loader2 size={14} className="animate-spin" />
-                    <span>Analyzing…</span>
-                  </>
+                  <><Loader2 size={14} className="animate-spin" /><span>Analyzing…</span></>
                 ) : (
-                  <>
-                    <span>Analyze</span>
-                    <ArrowRight size={14} />
-                  </>
+                  <><span>Analyze</span><ArrowRight size={14} /></>
                 )}
               </motion.button>
             </div>
@@ -303,20 +316,107 @@ export function AnalyzePage({ onResult }: Props) {
             <motion.div
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              className="mt-4 rounded-xl px-4 py-3 flex items-start gap-3"
+              className="mb-4 rounded-xl px-4 py-3 flex items-start gap-3"
               style={{ background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.2)" }}
             >
               <AlertCircle size={15} className="text-red-400 mt-0.5 flex-shrink-0" />
               <div className="flex-1">
                 <p className="text-sm text-red-300">{error}</p>
-                <button
-                  onClick={handleAnalyze}
-                  className="mt-2 text-xs text-red-400 hover:text-red-300 underline"
-                >
+                <button onClick={handleAnalyze} className="mt-2 text-xs text-red-400 hover:text-red-300 underline">
                   Try again
                 </button>
               </div>
             </motion.div>
+          )}
+
+          {/* History Panel */}
+          {history.length > 0 && (
+            <div
+              className="rounded-2xl overflow-hidden"
+              style={{ border: "1px solid rgba(255,255,255,0.07)", background: "rgba(255,255,255,0.015)" }}
+            >
+              <button
+                onClick={() => setShowHistory((v) => !v)}
+                className="w-full px-4 py-3 flex items-center justify-between transition-colors"
+                style={{ color: "rgba(255,255,255,0.5)" }}
+              >
+                <div className="flex items-center gap-2">
+                  <Clock size={13} />
+                  <span className="text-xs font-medium">Recent Problems</span>
+                  <span
+                    className="text-xs px-1.5 py-0.5 rounded-full"
+                    style={{ background: "rgba(249,115,22,0.15)", color: "#fb923c" }}
+                  >
+                    {history.length}
+                  </span>
+                </div>
+                <ChevronDown
+                  size={14}
+                  style={{
+                    transform: showHistory ? "rotate(180deg)" : "rotate(0deg)",
+                    transition: "transform 0.2s",
+                  }}
+                />
+              </button>
+
+              <AnimatePresence>
+                {showHistory && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.2 }}
+                    style={{ overflow: "hidden" }}
+                  >
+                    <div
+                      className="px-3 pb-3 grid gap-2"
+                      style={{ borderTop: "1px solid rgba(255,255,255,0.05)", paddingTop: 12 }}
+                    >
+                      {history.map((entry) => (
+                        <div
+                          key={entry.id}
+                          className="flex items-center gap-3 rounded-xl px-3 py-2.5 group"
+                          style={{
+                            background: "rgba(255,255,255,0.03)",
+                            border: "1px solid rgba(255,255,255,0.06)",
+                          }}
+                        >
+                          <button
+                            className="flex-1 text-left min-w-0"
+                            onClick={() => restoreHistory(entry)}
+                          >
+                            <p
+                              className="text-sm font-medium truncate"
+                              style={{ color: "rgba(255,255,255,0.8)" }}
+                            >
+                              {entry.problemTitle}
+                            </p>
+                            <div className="flex items-center gap-2 mt-0.5">
+                              <span
+                                className="text-xs px-1.5 py-0.5 rounded font-mono"
+                                style={{ background: "rgba(249,115,22,0.1)", color: "#fb923c", fontSize: 10 }}
+                              >
+                                {entry.pattern}
+                              </span>
+                              <span className="text-xs" style={{ color: "rgba(255,255,255,0.2)", fontSize: 10 }}>
+                                {timeAgo(entry.timestamp)}
+                              </span>
+                            </div>
+                          </button>
+                          <button
+                            onClick={() => removeFromHistory(entry.id)}
+                            className="opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
+                            style={{ color: "rgba(255,255,255,0.25)" }}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
           )}
         </motion.div>
       </main>

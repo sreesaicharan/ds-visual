@@ -86,6 +86,57 @@ export interface GraphState {
   directed?: boolean;
 }
 
+export interface MatrixCell {
+  value: string | number;
+  highlighted: boolean;
+  color?: string;
+  visited?: boolean;
+}
+
+export interface MatrixPointer {
+  name: string;
+  row: number;
+  col: number;
+  color: string;
+}
+
+export interface MatrixState {
+  name: string;
+  cells: MatrixCell[][];
+  pointers: MatrixPointer[];
+}
+
+export interface StackItem {
+  value: string | number;
+  highlighted: boolean;
+  color?: string;
+}
+
+export interface StackState {
+  name: string;
+  items: StackItem[];
+  lastAction?: string;
+}
+
+export interface QueueItem {
+  value: string | number;
+  highlighted: boolean;
+  color?: string;
+}
+
+export interface QueueState {
+  name: string;
+  items: QueueItem[];
+  lastAction?: string;
+}
+
+export interface SimilarProblem {
+  title: string;
+  pattern: string;
+  difficulty: string;
+  why: string;
+}
+
 export interface Variable {
   name: string;
   value: string | number | boolean | null;
@@ -98,6 +149,9 @@ export interface StepState {
   linkedLists: LinkedListState[];
   trees: TreeState[];
   graphs: GraphState[];
+  matrices: MatrixState[];
+  stacks: StackState[];
+  queues: QueueState[];
   variables: Variable[];
 }
 
@@ -126,6 +180,8 @@ export interface AnalysisResult {
   memoryHook: string;
   code: string;
   javaCode: string;
+  cppCode: string;
+  similarProblems: SimilarProblem[];
   dryRun: DryRunStep[];
 }
 
