@@ -1,9 +1,7 @@
-import OpenAI from "openai";
 import { z } from "zod";
-import { SYSTEM_PROMPT, buildUserPrompt, buildRetryPrompt } from "./prompts";
 import { AnalysisError, type AnalysisResult } from "./types";
 
-// Helpers that accept ANY value and never throw "Invalid input"
+// ── Helpers that accept ANY value and never throw ──────────────────────────
 const anyStr = z.any().transform((v) => (v == null ? "" : String(v)));
 const anyNum = z.any().transform((v) => (v == null ? 0 : Number(v)));
 const anyBool = z.any().transform((v) => {
@@ -203,72 +201,34 @@ const analysisResultSchema = z.object({
   dryRun: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(dryRunStepSchema)),
 });
 
-function stripMarkdownFences(raw: string): string {
-  return raw
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```\s*$/i, "")
-    .trim();
-}
-
-async function callOpenAI(client: OpenAI, prompt: string): Promise<string> {
-  const response = await client.chat.completions.create({
-    model: "llama-3.3-70b-versatile",
-    messages: [
-      { role: "system", content: SYSTEM_PROMPT },
-      { role: "user", content: prompt },
-    ],
-    response_format: { type: "json_object" },
-    temperature: 0.2,
-  });
-  return response.choices[0]?.message?.content ?? "";
-}
-
+// ── Public API ─────────────────────────────────────────────────────────────
 export async function analyzeProblem(problemText: string): Promise<AnalysisResult> {
-  const apiKey = import.meta.env.VITE_GROQ_API_KEY;
-  if (!apiKey) {
-    throw new AnalysisError("VITE_GROQ_API_KEY is not set. Please add your Groq API key.");
-  }
-
-  const client = new OpenAI({
-    apiKey,
-    baseURL: "https://api.groq.com/openai/v1",
-    dangerouslyAllowBrowser: true,
-  });
-
-  let rawText: string;
+  let response: Response;
   try {
-    rawText = await callOpenAI(client, buildUserPrompt(problemText));
+    response = await fetch("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ problemText }),
+    });
   } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
-    throw new AnalysisError(`Groq API error: ${detail}`, err);
+    throw new AnalysisError(
+      "Network error — could not reach the server. Check your connection.",
+      err,
+    );
   }
 
-  const stripped = stripMarkdownFences(rawText);
-
-  let parsed: unknown;
+  let body: { result?: unknown; error?: string };
   try {
-    parsed = JSON.parse(stripped);
+    body = await response.json();
   } catch {
-    let retryText: string;
-    try {
-      retryText = await callOpenAI(client, buildRetryPrompt(problemText));
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
-      throw new AnalysisError(`Groq API error on retry: ${detail}`, err);
-    }
-
-    const strippedRetry = stripMarkdownFences(retryText);
-    try {
-      parsed = JSON.parse(strippedRetry);
-    } catch (err) {
-      throw new AnalysisError(
-        "Could not parse the AI response as JSON after two attempts. Please try again.",
-        err,
-      );
-    }
+    throw new AnalysisError(`Server returned an unreadable response (HTTP ${response.status}).`);
   }
 
-  const validation = analysisResultSchema.safeParse(parsed);
+  if (!response.ok) {
+    throw new AnalysisError(body.error ?? `Server error: HTTP ${response.status}`);
+  }
+
+  const validation = analysisResultSchema.safeParse(body.result);
   if (!validation.success) {
     throw new AnalysisError(
       `AI response has an unexpected structure: ${validation.error.issues.map((i) => i.message).join(", ")}. Please try again.`,
