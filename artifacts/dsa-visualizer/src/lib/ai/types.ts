@@ -48,6 +48,44 @@ export interface LinkedListState {
   isDoubly?: boolean;
 }
 
+export interface TreeNode {
+  id: string;
+  value: string | number;
+  highlighted: boolean;
+  color?: string;
+  children: string[];
+}
+
+export interface TreeState {
+  name: string;
+  nodes: TreeNode[];
+  root: string;
+  visitedNodes: string[];
+}
+
+export interface GraphNode {
+  id: string;
+  value: string | number;
+  highlighted: boolean;
+  color?: string;
+}
+
+export interface GraphEdge {
+  from: string;
+  to: string;
+  highlighted: boolean;
+  directed: boolean;
+  weight?: string | number;
+}
+
+export interface GraphState {
+  name: string;
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  visitedNodes: string[];
+  directed?: boolean;
+}
+
 export interface Variable {
   name: string;
   value: string | number | boolean | null;
@@ -58,10 +96,9 @@ export interface StepState {
   arrays: ArrayState[];
   hashmaps: HashMapState[];
   linkedLists: LinkedListState[];
+  trees: TreeState[];
+  graphs: GraphState[];
   variables: Variable[];
-  tree?: unknown;
-  graph?: unknown;
-  matrix?: unknown;
 }
 
 export interface DryRunStep {

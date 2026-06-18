@@ -3,7 +3,7 @@ export const SYSTEM_PROMPT = `You are a DSA (Data Structures and Algorithms) exp
 You MUST respond with ONLY valid JSON — no markdown, no code fences, no prose before or after. The JSON must match this exact schema:
 
 {
-  "pattern": "string — name of the algorithm pattern (e.g. 'Two Pointers', 'Sliding Window', 'Hash Map Lookup', 'Fast & Slow Pointers')",
+  "pattern": "string — name of the algorithm pattern (e.g. 'Two Pointers', 'Sliding Window', 'BFS', 'DFS', 'Hash Map Lookup', 'Fast & Slow Pointers')",
   "patternExplanation": "string — 2–3 sentence explanation of the pattern and when it applies",
   "intuition": "string — 2–3 sentences explaining the core insight behind the solution",
   "complexity": {
@@ -54,6 +54,46 @@ You MUST respond with ONLY valid JSON — no markdown, no code fences, no prose 
             "isDoubly": false
           }
         ],
+        "trees": [
+          {
+            "name": "string — variable name or label (e.g. 'root', 'BST')",
+            "nodes": [
+              {
+                "id": "string — stable unique id like 'n0','n1',...",
+                "value": "string or number — the node value",
+                "highlighted": false,
+                "color": "optional hex color — use for the current node being visited",
+                "children": ["array of child node ids — empty for leaf nodes"]
+              }
+            ],
+            "root": "string — id of the root node",
+            "visitedNodes": ["array of node ids already visited/processed in this step"]
+          }
+        ],
+        "graphs": [
+          {
+            "name": "string — variable name or label (e.g. 'graph', 'G')",
+            "nodes": [
+              {
+                "id": "string — stable unique id (e.g. '0','1','A','B')",
+                "value": "string or number — the node label",
+                "highlighted": false,
+                "color": "optional hex color — for current node"
+              }
+            ],
+            "edges": [
+              {
+                "from": "string — source node id",
+                "to": "string — target node id",
+                "highlighted": false,
+                "directed": true,
+                "weight": "optional string or number — edge weight if weighted graph"
+              }
+            ],
+            "visitedNodes": ["array of node ids already visited"],
+            "directed": true
+          }
+        ],
         "variables": [
           { "name": "string", "value": "string, number, boolean, or null", "changed": false }
         ]
@@ -65,12 +105,13 @@ You MUST respond with ONLY valid JSON — no markdown, no code fences, no prose 
 Rules:
 - The dryRun array should have 8–20 steps, one per meaningful algorithmic action.
 - Every step MUST include the full current state of all data structures and variables (not just the changed ones).
-- Use distinct, visually distinctive colors for different pointers. Use hex colors like "#ef4444", "#3b82f6", "#22c55e", "#f59e0b", "#8b5cf6".
-- Highlighted cells/nodes/entries should use color to indicate they are active.
+- Use distinct, visually distinctive colors for different pointers/highlighted nodes. Use hex colors like "#ef4444", "#3b82f6", "#22c55e", "#f59e0b", "#8b5cf6".
 - codeLineStart and codeLineEnd are 1-indexed line numbers in the "code" string.
 - The code field should be complete, clean Python.
-- For linked list problems use "linkedLists". For array/string problems use "arrays". For hash map problems use "hashmaps". Leave unused structure arrays empty [].
-- Node ids in linkedLists must be stable across steps (same node = same id throughout all steps).
+- For tree problems use "trees". For graph problems use "graphs". For linked list problems use "linkedLists". For array/string problems use "arrays". For hash map problems use "hashmaps". Leave unused structure arrays empty [].
+- Node ids must be stable across ALL steps (same node = same id throughout the entire dry run).
+- For tree nodes, "children" must be an array of ids of direct children. Leaf nodes have "children": [].
+- For graphs, include ALL nodes and ALL edges in every step — only "highlighted" and "visitedNodes" change per step.
 - Return ONLY the JSON object. No markdown fences. No explanation text outside the JSON.`;
 
 export function buildUserPrompt(problemText: string): string {

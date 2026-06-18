@@ -70,10 +70,50 @@ const linkedListStateSchema = z.object({
   isDoubly: z.any().transform((v) => Boolean(v)).optional(),
 });
 
+const treeNodeSchema = z.object({
+  id: anyStr,
+  value: anyStr,
+  highlighted: anyBool,
+  color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
+  children: z.any().transform((v) => (Array.isArray(v) ? v.map((x: unknown) => String(x ?? "")) : [])),
+});
+
+const treeStateSchema = z.object({
+  name: anyStr,
+  nodes: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(treeNodeSchema)),
+  root: anyStr,
+  visitedNodes: z.any().transform((v) => (Array.isArray(v) ? v.map((x: unknown) => String(x ?? "")) : [])),
+});
+
+const graphNodeSchema = z.object({
+  id: anyStr,
+  value: anyStr,
+  highlighted: anyBool,
+  color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
+});
+
+const graphEdgeSchema = z.object({
+  from: anyStr,
+  to: anyStr,
+  highlighted: anyBool,
+  directed: anyBool,
+  weight: z.any().transform((v) => (v != null ? String(v) : undefined)).optional(),
+});
+
+const graphStateSchema = z.object({
+  name: anyStr,
+  nodes: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(graphNodeSchema)),
+  edges: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(graphEdgeSchema)),
+  visitedNodes: z.any().transform((v) => (Array.isArray(v) ? v.map((x: unknown) => String(x ?? "")) : [])),
+  directed: z.any().transform((v) => Boolean(v)).optional(),
+});
+
 const stepStateSchema = z.object({
   arrays: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(arrayStateSchema)),
   hashmaps: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(hashMapStateSchema)),
   linkedLists: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(linkedListStateSchema)),
+  trees: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(treeStateSchema)),
+  graphs: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(graphStateSchema)),
   variables: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(variableSchema)),
 });
 

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { motion } from "framer-motion";
-import { Loader2, AlertCircle, ArrowRight, Layers, Hash, Link } from "lucide-react";
+import { Loader2, AlertCircle, ArrowRight, Layers, Hash, Link, GitBranch, Share2 } from "lucide-react";
 import { analyzeProblem } from "@/lib/ai/client";
 import type { AnalysisResult } from "@/lib/ai/types";
 import { AnalysisError } from "@/lib/ai/types";
@@ -31,41 +31,79 @@ Given the head of a singly linked list, reverse the list and return the reversed
 Example:
 Input: head = [1,2,3,4,5]
 Output: [5,4,3,2,1]`,
+
+  tree: `Binary Tree Inorder Traversal
+
+Given the root of a binary tree, return the inorder traversal of its nodes' values.
+
+Example:
+Input: root = [1,null,2,3]
+Output: [1,3,2]`,
+
+  graph: `Number of Islands
+
+Given an m x n 2D binary grid which represents a map of '1's (land) and '0's (water), return the number of islands.
+
+Example:
+Input: grid = [
+  ["1","1","0","0","0"],
+  ["1","1","0","0","0"],
+  ["0","0","1","0","0"],
+  ["0","0","0","1","1"]
+]
+Output: 3`,
 };
 
 const DS_CARDS = [
   {
     key: "array" as const,
-    icon: <Layers size={18} />,
+    icon: <Layers size={16} />,
     label: "Arrays",
-    desc: "Sliding window, two pointers, sorting, prefix sums",
+    desc: "Sliding window, two pointers, prefix sums",
     examples: ["Two Sum", "Max Subarray", "Best Time to Buy"],
     accent: "#f97316",
     bg: "rgba(249,115,22,0.08)",
     border: "rgba(249,115,22,0.25)",
-    tag: "bg-orange-500/15 text-orange-400 border-orange-500/20",
   },
   {
     key: "hashmap" as const,
-    icon: <Hash size={18} />,
+    icon: <Hash size={16} />,
     label: "Hash Maps",
-    desc: "Frequency counts, lookups, grouping, memoization",
+    desc: "Frequency counts, lookups, grouping",
     examples: ["Group Anagrams", "Contains Duplicate", "LRU Cache"],
     accent: "#06b6d4",
     bg: "rgba(6,182,212,0.08)",
     border: "rgba(6,182,212,0.25)",
-    tag: "bg-cyan-500/15 text-cyan-400 border-cyan-500/20",
   },
   {
     key: "linkedlist" as const,
-    icon: <Link size={18} />,
+    icon: <Link size={16} />,
     label: "Linked Lists",
-    desc: "Fast & slow pointers, reversal, merge, cycle detection",
+    desc: "Fast & slow, reversal, cycle detection",
     examples: ["Reverse List", "Detect Cycle", "Merge Two Lists"],
     accent: "#a855f7",
     bg: "rgba(168,85,247,0.08)",
     border: "rgba(168,85,247,0.25)",
-    tag: "bg-purple-500/15 text-purple-400 border-purple-500/20",
+  },
+  {
+    key: "tree" as const,
+    icon: <GitBranch size={16} />,
+    label: "Trees",
+    desc: "DFS, BFS, BST, traversals, recursion",
+    examples: ["Inorder Traversal", "Max Depth", "Validate BST"],
+    accent: "#10b981",
+    bg: "rgba(16,185,129,0.08)",
+    border: "rgba(16,185,129,0.25)",
+  },
+  {
+    key: "graph" as const,
+    icon: <Share2 size={16} />,
+    label: "Graphs",
+    desc: "BFS, DFS, shortest path, connectivity",
+    examples: ["Number of Islands", "Course Schedule", "Dijkstra"],
+    accent: "#f59e0b",
+    bg: "rgba(245,158,11,0.08)",
+    border: "rgba(245,158,11,0.25)",
   },
 ];
 
@@ -155,7 +193,7 @@ export function AnalyzePage({ onResult }: Props) {
           </div>
 
           {/* DS Cards */}
-          <div className="grid grid-cols-3 gap-3 mb-8">
+          <div className="grid grid-cols-5 gap-2 mb-8">
             {DS_CARDS.map((card) => (
               <motion.button
                 key={card.key}
