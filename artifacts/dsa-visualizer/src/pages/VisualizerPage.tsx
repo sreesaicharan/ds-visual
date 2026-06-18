@@ -202,6 +202,7 @@ export function VisualizerPage({ result }: Props) {
           <div className="flex-1 min-h-0">
             <CodePanel
               code={result.code}
+              javaCode={result.javaCode}
               highlightStart={step.codeLineStart}
               highlightEnd={step.codeLineEnd}
             />

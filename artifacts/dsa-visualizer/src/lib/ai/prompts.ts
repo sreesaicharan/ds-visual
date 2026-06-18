@@ -16,6 +16,7 @@ You MUST respond with ONLY valid JSON — no markdown, no code fences, no prose 
   "edgeCases": ["string array — 2–4 edge cases to consider"],
   "memoryHook": "string — a memorable one-liner to remember this pattern",
   "code": "string — Python solution code (use \\n for newlines). IMPORTANT: the line numbers in the dry run steps must correspond to the actual line numbers in this code string (line 1 = first line).",
+  "javaCode": "string — equivalent Java solution code (use \\n for newlines). Full class + method, clean and idiomatic Java.",
   "dryRun": [
     {
       "stepNumber": 1,

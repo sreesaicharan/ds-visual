@@ -141,6 +141,7 @@ const analysisResultSchema = z.object({
   edgeCases: anyStrArr,
   memoryHook: anyStr,
   code: anyStr,
+  javaCode: anyStr,
   dryRun: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(dryRunStepSchema)),
 });
 

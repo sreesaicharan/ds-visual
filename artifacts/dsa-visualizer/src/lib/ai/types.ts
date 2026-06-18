@@ -125,6 +125,7 @@ export interface AnalysisResult {
   edgeCases: string[];
   memoryHook: string;
   code: string;
+  javaCode: string;
   dryRun: DryRunStep[];
 }
 
