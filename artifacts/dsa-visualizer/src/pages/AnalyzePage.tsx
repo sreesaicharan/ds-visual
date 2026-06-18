@@ -1,122 +1,62 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
-import { Loader2, AlertCircle, ArrowRight, Layers, Hash, Link, GitBranch, Share2, Clock, Trash2, ChevronDown } from "lucide-react";
+import {
+  Loader2, AlertCircle, ArrowRight, Trash2, ChevronDown,
+  Clock, Cpu, TerminalSquare
+} from "lucide-react";
 import { analyzeProblem } from "@/lib/ai/client";
 import type { AnalysisResult } from "@/lib/ai/types";
 import { AnalysisError } from "@/lib/ai/types";
 import type { HistoryEntry } from "@/hooks/useHistory";
 
-const EXAMPLES = {
-  array: `Two Sum
-
-Given an array of integers nums and an integer target, return indices of the two numbers such that they add up to target.
-
-Example:
-Input: nums = [2,7,11,15], target = 9
-Output: [0,1]
-Explanation: nums[0] + nums[1] = 2 + 7 = 9`,
-
-  hashmap: `Group Anagrams
-
-Given an array of strings strs, group the anagrams together. Return the result in any order.
-
-Example:
-Input: strs = ["eat","tea","tan","ate","nat","bat"]
-Output: [["bat"],["nat","tan"],["ate","eat","tea"]]`,
-
-  linkedlist: `Reverse Linked List
-
-Given the head of a singly linked list, reverse the list and return the reversed list.
-
-Example:
-Input: head = [1,2,3,4,5]
-Output: [5,4,3,2,1]`,
-
-  tree: `Binary Tree Inorder Traversal
-
-Given the root of a binary tree, return the inorder traversal of its nodes' values.
-
-Example:
-Input: root = [1,null,2,3]
-Output: [1,3,2]`,
-
-  graph: `Number of Islands
-
-Given an m x n 2D binary grid which represents a map of '1's (land) and '0's (water), return the number of islands.
-
-Example:
-Input: grid = [
-  ["1","1","0","0","0"],
-  ["1","1","0","0","0"],
-  ["0","0","1","0","0"],
-  ["0","0","0","1","1"]
-]
-Output: 3`,
+const EXAMPLES: Record<string, { tag: string; color: string; text: string }> = {
+  "Two Sum": {
+    tag: "Array",
+    color: "#f97316",
+    text: `Two Sum\n\nGiven an array of integers nums and an integer target, return indices of the two numbers such that they add up to target.\n\nExample:\nInput: nums = [2,7,11,15], target = 9\nOutput: [0,1]`,
+  },
+  "Group Anagrams": {
+    tag: "HashMap",
+    color: "#06b6d4",
+    text: `Group Anagrams\n\nGiven an array of strings strs, group the anagrams together.\n\nExample:\nInput: strs = ["eat","tea","tan","ate","nat","bat"]\nOutput: [["bat"],["nat","tan"],["ate","eat","tea"]]`,
+  },
+  "Reverse Linked List": {
+    tag: "Linked List",
+    color: "#a855f7",
+    text: `Reverse Linked List\n\nGiven the head of a singly linked list, reverse the list and return the reversed list.\n\nExample:\nInput: head = [1,2,3,4,5]\nOutput: [5,4,3,2,1]`,
+  },
+  "Inorder Traversal": {
+    tag: "Tree",
+    color: "#10b981",
+    text: `Binary Tree Inorder Traversal\n\nGiven the root of a binary tree, return the inorder traversal of its nodes' values.\n\nExample:\nInput: root = [1,null,2,3]\nOutput: [1,3,2]`,
+  },
+  "Number of Islands": {
+    tag: "Graph",
+    color: "#f59e0b",
+    text: `Number of Islands\n\nGiven an m x n 2D binary grid which represents a map of '1's (land) and '0's (water), return the number of islands.\n\nExample:\nInput: grid = [["1","1","0"],["1","1","0"],["0","0","1"]]\nOutput: 2`,
+  },
+  "Valid Parentheses": {
+    tag: "Stack",
+    color: "#38bdf8",
+    text: `Valid Parentheses\n\nGiven a string s containing just the characters '(', ')', '{', '}', '[' and ']', determine if the input string is valid.\n\nExample:\nInput: s = "()[]{}" \nOutput: true\nInput: s = "(]"\nOutput: false`,
+  },
+  "Flood Fill": {
+    tag: "Matrix",
+    color: "#e879f9",
+    text: `Flood Fill\n\nAn image is represented by an m x n integer grid image where image[i][j] represents the pixel value of the image.\n\nYou are given row sr, column sc, and color. Perform a flood fill starting from (sr, sc).\n\nExample:\nInput: image = [[1,1,1],[1,1,0],[1,0,1]], sr = 1, sc = 1, color = 2\nOutput: [[2,2,2],[2,2,0],[2,0,1]]`,
+  },
 };
 
-const DS_CARDS = [
-  {
-    key: "array" as const,
-    icon: <Layers size={16} />,
-    label: "Arrays",
-    desc: "Sliding window, two pointers, prefix sums",
-    examples: ["Two Sum", "Max Subarray", "Best Time to Buy"],
-    accent: "#f97316",
-    bg: "rgba(249,115,22,0.08)",
-    border: "rgba(249,115,22,0.25)",
-  },
-  {
-    key: "hashmap" as const,
-    icon: <Hash size={16} />,
-    label: "Hash Maps",
-    desc: "Frequency counts, lookups, grouping",
-    examples: ["Group Anagrams", "Contains Duplicate", "LRU Cache"],
-    accent: "#06b6d4",
-    bg: "rgba(6,182,212,0.08)",
-    border: "rgba(6,182,212,0.25)",
-  },
-  {
-    key: "linkedlist" as const,
-    icon: <Link size={16} />,
-    label: "Linked Lists",
-    desc: "Fast & slow, reversal, cycle detection",
-    examples: ["Reverse List", "Detect Cycle", "Merge Two Lists"],
-    accent: "#a855f7",
-    bg: "rgba(168,85,247,0.08)",
-    border: "rgba(168,85,247,0.25)",
-  },
-  {
-    key: "tree" as const,
-    icon: <GitBranch size={16} />,
-    label: "Trees",
-    desc: "DFS, BFS, BST, traversals, recursion",
-    examples: ["Inorder Traversal", "Max Depth", "Validate BST"],
-    accent: "#10b981",
-    bg: "rgba(16,185,129,0.08)",
-    border: "rgba(16,185,129,0.25)",
-  },
-  {
-    key: "graph" as const,
-    icon: <Share2 size={16} />,
-    label: "Graphs",
-    desc: "BFS, DFS, shortest path, connectivity",
-    examples: ["Number of Islands", "Course Schedule", "Dijkstra"],
-    accent: "#f59e0b",
-    bg: "rgba(245,158,11,0.08)",
-    border: "rgba(245,158,11,0.25)",
-  },
-];
-
 function timeAgo(ts: number): string {
-  const diff = Date.now() - ts;
-  const mins = Math.floor(diff / 60000);
-  const hours = Math.floor(diff / 3600000);
-  const days = Math.floor(diff / 86400000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  if (hours < 24) return `${hours}h ago`;
-  return `${days}d ago`;
+  const d = Date.now() - ts;
+  const m = Math.floor(d / 60000);
+  const h = Math.floor(d / 3600000);
+  const dy = Math.floor(d / 86400000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m}m`;
+  if (h < 24) return `${h}h`;
+  return `${dy}d`;
 }
 
 interface Props {
@@ -131,11 +71,12 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
   const [problemText, setProblemText] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeCard, setActiveCard] = useState<string | null>(null);
+  const [activeExample, setActiveExample] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   async function handleAnalyze() {
-    if (!problemText.trim()) return;
+    if (!problemText.trim() || loading) return;
     setLoading(true);
     setError(null);
     try {
@@ -144,216 +85,310 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
       onResult(result);
       setLocation("/visualize");
     } catch (err) {
-      if (err instanceof AnalysisError) {
-        setError(err.message);
-      } else {
-        setError("An unexpected error occurred. Please try again.");
-      }
+      setError(err instanceof AnalysisError ? err.message : "Something went wrong. Try again.");
     } finally {
       setLoading(false);
     }
   }
 
-  function loadExample(key: keyof typeof EXAMPLES) {
-    setProblemText(EXAMPLES[key]);
-    setActiveCard(key);
-    setTimeout(() => {
-      document.getElementById("problem-input")?.focus();
-    }, 100);
-  }
-
-  function restoreHistory(entry: HistoryEntry) {
-    onResult(entry.result);
-    setLocation("/visualize");
+  function loadExample(name: string) {
+    setProblemText(EXAMPLES[name].text);
+    setActiveExample(name);
+    setTimeout(() => textareaRef.current?.focus(), 80);
   }
 
   return (
-    <div className="min-h-screen flex flex-col" style={{ background: "#0a0e17" }}>
-      {/* Header */}
-      <header className="px-6 py-4" style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
-        <div className="max-w-5xl mx-auto flex items-center gap-3">
+    <div
+      className="min-h-screen flex flex-col dot-grid grain"
+      style={{ background: "#060a14" }}
+    >
+      {/* ── Header ───────────────────────────────── */}
+      <header
+        className="px-6 py-3 flex items-center justify-between flex-shrink-0"
+        style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}
+      >
+        <div className="flex items-center gap-2.5">
           <div
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold"
-            style={{ background: "linear-gradient(135deg,#f97316,#a855f7)", color: "#fff" }}
+            className="w-6 h-6 rounded-md flex items-center justify-center"
+            style={{
+              background: "linear-gradient(135deg,#6366f1,#a855f7)",
+              boxShadow: "0 0 12px rgba(99,102,241,0.4)",
+            }}
           >
-            D
+            <TerminalSquare size={13} color="#fff" />
           </div>
-          <span className="font-semibold text-white tracking-tight text-sm">DSA Visual Dry-Run</span>
-          <span style={{ color: "rgba(255,255,255,0.1)" }} className="mx-1">·</span>
-          <span className="text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>Groq · Llama 3.3 70B</span>
+          <span
+            className="font-mono text-sm font-bold tracking-tight"
+            style={{ color: "rgba(255,255,255,0.9)" }}
+          >
+            DSA<span style={{ color: "#6366f1" }}>.</span>TRACE
+          </span>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <div
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-full"
+            style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.07)" }}
+          >
+            <Cpu size={11} style={{ color: "#6366f1" }} />
+            <span className="font-mono text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>
+              Groq · Llama-3.3-70B
+            </span>
+          </div>
+          {history.length > 0 && (
+            <span
+              className="font-mono text-xs px-2 py-0.5 rounded-full"
+              style={{ background: "rgba(99,102,241,0.1)", color: "#818cf8", border: "1px solid rgba(99,102,241,0.15)" }}
+            >
+              {history.length} solved
+            </span>
+          )}
         </div>
       </header>
 
-      <main className="flex-1 flex flex-col items-center px-6 py-12">
+      <main className="flex-1 flex flex-col items-center px-6 py-10 gap-8">
         <motion.div
-          initial={{ opacity: 0, y: 24 }}
+          initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: "easeOut" }}
-          className="w-full max-w-3xl"
+          transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+          className="w-full max-w-2xl flex flex-col gap-6"
         >
-          {/* Hero */}
-          <div className="text-center mb-10">
-            <div
-              className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium mb-5"
-              style={{ background: "rgba(249,115,22,0.12)", color: "#fb923c", border: "1px solid rgba(249,115,22,0.2)" }}
+          {/* ── Hero ───────────────────────────── */}
+          <div>
+            <p
+              className="font-mono text-xs uppercase tracking-widest mb-2"
+              style={{ color: "rgba(99,102,241,0.7)" }}
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse" />
-              Step-by-step algorithm visualizer
-            </div>
-            <h1 className="text-4xl font-bold tracking-tight mb-4 leading-tight" style={{ color: "#fff" }}>
-              Paste any DSA problem.<br />
-              <span style={{ background: "linear-gradient(90deg,#f97316,#a855f7)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
-                Watch it run.
+              ◈ Algorithm Visualizer
+            </p>
+            <h1
+              className="text-4xl font-bold leading-none tracking-tight mb-3"
+              style={{ color: "#fff" }}
+            >
+              Paste a problem.
+              <br />
+              <span
+                style={{
+                  background: "linear-gradient(90deg, #818cf8 0%, #c084fc 100%)",
+                  WebkitBackgroundClip: "text",
+                  WebkitTextFillColor: "transparent",
+                }}
+              >
+                Watch it execute.
               </span>
             </h1>
-            <p className="text-base max-w-md mx-auto" style={{ color: "rgba(255,255,255,0.4)" }}>
-              AI generates a dry-run with animated visualizers, code sync, and variable tracking — step by step.
+            <p className="text-sm" style={{ color: "rgba(255,255,255,0.35)" }}>
+              AI builds a step-by-step dry-run with live data structure animation, code line sync, and variable tracking.
             </p>
           </div>
 
-          {/* DS Cards */}
-          <div className="grid grid-cols-5 gap-2 mb-8">
-            {DS_CARDS.map((card) => (
-              <motion.button
-                key={card.key}
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                onClick={() => loadExample(card.key)}
-                className="text-left rounded-xl p-3 transition-all"
-                style={{
-                  background: activeCard === card.key ? card.bg : "rgba(255,255,255,0.03)",
-                  border: `1px solid ${activeCard === card.key ? card.border : "rgba(255,255,255,0.07)"}`,
-                }}
-              >
-                <div className="flex items-center gap-1.5 mb-1.5">
-                  <span style={{ color: card.accent }}>{card.icon}</span>
-                  <span className="text-xs font-semibold" style={{ color: "#fff" }}>{card.label}</span>
-                </div>
-                <p className="text-xs mb-2" style={{ color: "rgba(255,255,255,0.3)", fontSize: 10, lineHeight: "1.4" }}>{card.desc}</p>
-                <div className="flex flex-col gap-1">
-                  {card.examples.map((ex) => (
-                    <span
-                      key={ex}
-                      className="text-xs px-1.5 py-0.5 rounded w-fit"
-                      style={{ background: card.bg, color: card.accent, border: `1px solid ${card.border}`, fontSize: 9, lineHeight: "14px" }}
-                    >
-                      {ex}
-                    </span>
-                  ))}
-                </div>
-                <p className="text-xs mt-2" style={{ color: card.accent, opacity: 0.6, fontSize: 9 }}>
-                  Click to load →
-                </p>
-              </motion.button>
-            ))}
+          {/* ── Example pills ──────────────────── */}
+          <div>
+            <p
+              className="font-mono text-xs uppercase tracking-widest mb-2.5"
+              style={{ color: "rgba(255,255,255,0.2)" }}
+            >
+              Load example →
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(EXAMPLES).map(([name, ex]) => (
+                <motion.button
+                  key={name}
+                  whileHover={{ scale: 1.03 }}
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => loadExample(name)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all"
+                  style={{
+                    background:
+                      activeExample === name ? `${ex.color}18` : "rgba(255,255,255,0.04)",
+                    border: `1px solid ${activeExample === name ? `${ex.color}60` : "rgba(255,255,255,0.08)"}`,
+                    color: activeExample === name ? ex.color : "rgba(255,255,255,0.5)",
+                    boxShadow: activeExample === name ? `0 0 14px ${ex.color}20` : "none",
+                  }}
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                    style={{ background: ex.color }}
+                  />
+                  {name}
+                  <span
+                    className="font-mono"
+                    style={{ fontSize: 9, color: "rgba(255,255,255,0.3)", marginLeft: 1 }}
+                  >
+                    [{ex.tag}]
+                  </span>
+                </motion.button>
+              ))}
+            </div>
           </div>
 
-          {/* Input Box */}
+          {/* ── Terminal Input ─────────────────── */}
           <div
-            className="rounded-2xl overflow-hidden mb-4"
-            style={{ border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.02)" }}
+            className="rounded-2xl overflow-hidden glow-focus"
+            style={{ border: "1px solid rgba(255,255,255,0.08)" }}
           >
+            {/* Terminal title bar */}
+            <div
+              className="px-4 py-2.5 flex items-center gap-3"
+              style={{
+                background: "rgba(255,255,255,0.025)",
+                borderBottom: "1px solid rgba(255,255,255,0.06)",
+              }}
+            >
+              <div className="flex gap-1.5">
+                <div className="w-2.5 h-2.5 rounded-full" style={{ background: "#ff5f57" }} />
+                <div className="w-2.5 h-2.5 rounded-full" style={{ background: "#febc2e" }} />
+                <div className="w-2.5 h-2.5 rounded-full" style={{ background: "#28c840" }} />
+              </div>
+              <span className="font-mono text-xs" style={{ color: "rgba(255,255,255,0.2)" }}>
+                $ paste-problem
+                {problemText.trim() && (
+                  <span style={{ color: "#6366f1" }}> ✓</span>
+                )}
+              </span>
+              {problemText.length > 0 && (
+                <span
+                  className="ml-auto font-mono text-xs"
+                  style={{ color: "rgba(255,255,255,0.15)" }}
+                >
+                  {problemText.length}ch
+                </span>
+              )}
+            </div>
+
+            {/* Textarea */}
+            <div style={{ background: "rgba(4,6,20,0.6)" }}>
+              <div className="flex">
+                <div
+                  className="flex-shrink-0 flex items-start pt-4 pl-4 pr-2"
+                  style={{ color: "rgba(99,102,241,0.5)" }}
+                >
+                  <span className="font-mono text-sm">›</span>
+                </div>
+                <textarea
+                  ref={textareaRef}
+                  value={problemText}
+                  onChange={(e) => { setProblemText(e.target.value); setActiveExample(null); }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) handleAnalyze();
+                  }}
+                  placeholder={"Paste your problem here…\n\nInclude:\n  • Problem title & description\n  • Example input/output\n\nTip: Ctrl+Enter to analyze"}
+                  className="flex-1 bg-transparent py-4 pr-4 text-sm resize-none outline-none font-mono leading-relaxed"
+                  style={{ color: "rgba(255,255,255,0.78)", caretColor: "#818cf8" }}
+                  rows={10}
+                  disabled={loading}
+                  spellCheck={false}
+                />
+              </div>
+            </div>
+
+            {/* Footer bar */}
             <div
               className="px-4 py-3 flex items-center justify-between"
-              style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}
+              style={{
+                background: "rgba(255,255,255,0.015)",
+                borderTop: "1px solid rgba(255,255,255,0.05)",
+              }}
             >
-              <span className="text-xs font-medium" style={{ color: "rgba(255,255,255,0.3)" }}>
-                Problem Description
+              <span className="font-mono text-xs" style={{ color: "rgba(255,255,255,0.18)" }}>
+                ⌘↵ to analyze
               </span>
-              <span className="text-xs" style={{ color: "rgba(255,255,255,0.2)" }}>
-                {problemText.length > 0 ? `${problemText.length} chars` : "paste from LeetCode, HackerRank, etc."}
-              </span>
-            </div>
 
-            <textarea
-              id="problem-input"
-              value={problemText}
-              onChange={(e) => { setProblemText(e.target.value); setActiveCard(null); }}
-              placeholder={"Paste your problem here...\n\nInclude:\n  • Problem title\n  • Description\n  • Example with input/output"}
-              className="w-full bg-transparent px-4 py-4 text-sm resize-none outline-none font-mono leading-relaxed"
-              style={{ color: "rgba(255,255,255,0.75)", caretColor: "#f97316" }}
-              rows={11}
-              disabled={loading}
-            />
-
-            <div
-              className="px-4 py-3 flex items-center justify-end gap-3"
-              style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}
-            >
-              {problemText.trim() && !loading && (
-                <button
-                  onClick={() => { setProblemText(""); setActiveCard(null); }}
-                  className="text-xs transition-colors"
-                  style={{ color: "rgba(255,255,255,0.25)" }}
-                >
-                  Clear
-                </button>
-              )}
-              <motion.button
-                whileHover={!loading && problemText.trim() ? { scale: 1.03 } : {}}
-                whileTap={!loading && problemText.trim() ? { scale: 0.97 } : {}}
-                onClick={handleAnalyze}
-                disabled={loading || !problemText.trim()}
-                className="flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-semibold transition-all disabled:opacity-30 disabled:cursor-not-allowed"
-                style={{
-                  background: loading || !problemText.trim()
-                    ? "rgba(255,255,255,0.05)"
-                    : "linear-gradient(135deg,#f97316,#a855f7)",
-                  color: "#fff",
-                  boxShadow: loading || !problemText.trim() ? "none" : "0 0 24px rgba(249,115,22,0.3)",
-                }}
-              >
-                {loading ? (
-                  <><Loader2 size={14} className="animate-spin" /><span>Analyzing…</span></>
-                ) : (
-                  <><span>Analyze</span><ArrowRight size={14} /></>
+              <div className="flex items-center gap-2">
+                {problemText.trim() && !loading && (
+                  <button
+                    onClick={() => { setProblemText(""); setActiveExample(null); }}
+                    className="text-xs transition-colors"
+                    style={{ color: "rgba(255,255,255,0.2)" }}
+                  >
+                    clear
+                  </button>
                 )}
-              </motion.button>
+                <motion.button
+                  whileHover={!loading && problemText.trim() ? { scale: 1.03 } : {}}
+                  whileTap={!loading && problemText.trim() ? { scale: 0.97 } : {}}
+                  onClick={handleAnalyze}
+                  disabled={loading || !problemText.trim()}
+                  className="flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-semibold transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+                  style={{
+                    background:
+                      loading || !problemText.trim()
+                        ? "rgba(255,255,255,0.06)"
+                        : "linear-gradient(135deg, #6366f1, #a855f7)",
+                    color: "#fff",
+                    boxShadow:
+                      loading || !problemText.trim()
+                        ? "none"
+                        : "0 0 24px rgba(99,102,241,0.35)",
+                  }}
+                >
+                  {loading ? (
+                    <>
+                      <Loader2 size={14} className="animate-spin" />
+                      <span>Analyzing…</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Analyze</span>
+                      <ArrowRight size={14} />
+                    </>
+                  )}
+                </motion.button>
+              </div>
             </div>
           </div>
 
-          {error && (
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="mb-4 rounded-xl px-4 py-3 flex items-start gap-3"
-              style={{ background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.2)" }}
-            >
-              <AlertCircle size={15} className="text-red-400 mt-0.5 flex-shrink-0" />
-              <div className="flex-1">
-                <p className="text-sm text-red-300">{error}</p>
-                <button onClick={handleAnalyze} className="mt-2 text-xs text-red-400 hover:text-red-300 underline">
-                  Try again
-                </button>
-              </div>
-            </motion.div>
-          )}
+          {/* ── Error ──────────────────────────── */}
+          <AnimatePresence>
+            {error && (
+              <motion.div
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                className="rounded-xl px-4 py-3 flex items-start gap-3"
+                style={{ background: "rgba(239,68,68,0.07)", border: "1px solid rgba(239,68,68,0.2)" }}
+              >
+                <AlertCircle size={14} className="text-red-400 mt-0.5 flex-shrink-0" />
+                <div>
+                  <p className="text-sm text-red-300 leading-relaxed">{error}</p>
+                  <button
+                    onClick={handleAnalyze}
+                    className="mt-1.5 text-xs text-red-400 underline"
+                  >
+                    Try again
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-          {/* History Panel */}
+          {/* ── History ────────────────────────── */}
           {history.length > 0 && (
             <div
               className="rounded-2xl overflow-hidden"
-              style={{ border: "1px solid rgba(255,255,255,0.07)", background: "rgba(255,255,255,0.015)" }}
+              style={{ border: "1px solid rgba(255,255,255,0.06)" }}
             >
               <button
                 onClick={() => setShowHistory((v) => !v)}
-                className="w-full px-4 py-3 flex items-center justify-between transition-colors"
-                style={{ color: "rgba(255,255,255,0.5)" }}
+                className="w-full px-4 py-3 flex items-center gap-3 text-left transition-colors"
+                style={{ background: "rgba(255,255,255,0.02)" }}
               >
-                <div className="flex items-center gap-2">
-                  <Clock size={13} />
-                  <span className="text-xs font-medium">Recent Problems</span>
-                  <span
-                    className="text-xs px-1.5 py-0.5 rounded-full"
-                    style={{ background: "rgba(249,115,22,0.15)", color: "#fb923c" }}
-                  >
-                    {history.length}
-                  </span>
-                </div>
+                <Clock size={12} style={{ color: "rgba(255,255,255,0.3)" }} />
+                <span className="font-mono text-xs uppercase tracking-wider" style={{ color: "rgba(255,255,255,0.35)" }}>
+                  Recent Sessions
+                </span>
+                <span
+                  className="font-mono text-xs px-1.5 py-0.5 rounded"
+                  style={{ background: "rgba(99,102,241,0.12)", color: "#818cf8" }}
+                >
+                  {history.length}
+                </span>
                 <ChevronDown
-                  size={14}
+                  size={13}
                   style={{
-                    transform: showHistory ? "rotate(180deg)" : "rotate(0deg)",
+                    marginLeft: "auto",
+                    color: "rgba(255,255,255,0.2)",
+                    transform: showHistory ? "rotate(180deg)" : "none",
                     transition: "transform 0.2s",
                   }}
                 />
@@ -362,53 +397,57 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
               <AnimatePresence>
                 {showHistory && (
                   <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.2 }}
+                    initial={{ height: 0 }}
+                    animate={{ height: "auto" }}
+                    exit={{ height: 0 }}
                     style={{ overflow: "hidden" }}
                   >
                     <div
-                      className="px-3 pb-3 grid gap-2"
-                      style={{ borderTop: "1px solid rgba(255,255,255,0.05)", paddingTop: 12 }}
+                      className="px-3 pb-3 pt-2 flex flex-col gap-1.5"
+                      style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}
                     >
                       {history.map((entry) => (
                         <div
                           key={entry.id}
-                          className="flex items-center gap-3 rounded-xl px-3 py-2.5 group"
+                          className="group flex items-center gap-3 rounded-xl px-3 py-2.5 cursor-pointer transition-all"
                           style={{
-                            background: "rgba(255,255,255,0.03)",
-                            border: "1px solid rgba(255,255,255,0.06)",
+                            background: "rgba(255,255,255,0.025)",
+                            border: "1px solid rgba(255,255,255,0.05)",
                           }}
+                          onClick={() => { onResult(entry.result); setLocation("/visualize"); }}
                         >
-                          <button
-                            className="flex-1 text-left min-w-0"
-                            onClick={() => restoreHistory(entry)}
-                          >
+                          <div className="flex-1 min-w-0">
                             <p
                               className="text-sm font-medium truncate"
-                              style={{ color: "rgba(255,255,255,0.8)" }}
+                              style={{ color: "rgba(255,255,255,0.75)" }}
                             >
                               {entry.problemTitle}
                             </p>
                             <div className="flex items-center gap-2 mt-0.5">
                               <span
-                                className="text-xs px-1.5 py-0.5 rounded font-mono"
-                                style={{ background: "rgba(249,115,22,0.1)", color: "#fb923c", fontSize: 10 }}
+                                className="font-mono text-xs px-1.5 py-0.5 rounded"
+                                style={{
+                                  background: "rgba(99,102,241,0.1)",
+                                  color: "#818cf8",
+                                  fontSize: 10,
+                                }}
                               >
                                 {entry.pattern}
                               </span>
-                              <span className="text-xs" style={{ color: "rgba(255,255,255,0.2)", fontSize: 10 }}>
+                              <span
+                                className="font-mono text-xs"
+                                style={{ color: "rgba(255,255,255,0.18)", fontSize: 10 }}
+                              >
                                 {timeAgo(entry.timestamp)}
                               </span>
                             </div>
-                          </button>
+                          </div>
                           <button
-                            onClick={() => removeFromHistory(entry.id)}
-                            className="opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
-                            style={{ color: "rgba(255,255,255,0.25)" }}
+                            onClick={(e) => { e.stopPropagation(); removeFromHistory(entry.id); }}
+                            className="opacity-0 group-hover:opacity-100 transition-opacity"
+                            style={{ color: "rgba(255,255,255,0.2)" }}
                           >
-                            <Trash2 size={13} />
+                            <Trash2 size={12} />
                           </button>
                         </div>
                       ))}

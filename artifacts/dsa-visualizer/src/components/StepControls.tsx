@@ -1,91 +1,109 @@
 import { ChevronLeft, ChevronRight, Play, Pause, RotateCcw } from "lucide-react";
 
+const SPEEDS = [
+  { label: "0.5×", ms: 2800 },
+  { label: "1×", ms: 1500 },
+  { label: "2×", ms: 650 },
+];
+
 interface Props {
   currentStep: number;
   totalSteps: number;
   isPlaying: boolean;
+  speedMs: number;
   onPrev: () => void;
   onNext: () => void;
   onPlayPause: () => void;
   onReset: () => void;
+  onSpeedChange: (ms: number) => void;
 }
 
 export function StepControls({
   currentStep,
   totalSteps,
   isPlaying,
+  speedMs,
   onPrev,
   onNext,
   onPlayPause,
   onReset,
+  onSpeedChange,
 }: Props) {
   const atStart = currentStep === 0;
   const atEnd = currentStep === totalSteps - 1;
 
   return (
-    <div className="flex items-center gap-3">
-      <div className="flex items-center gap-1 bg-slate-800/80 border border-slate-700/60 rounded-lg p-1">
+    <div className="flex items-center gap-2">
+      {/* Speed selector */}
+      <div
+        className="flex items-center rounded-lg p-0.5"
+        style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.07)" }}
+      >
+        {SPEEDS.map((s) => (
+          <button
+            key={s.ms}
+            onClick={() => onSpeedChange(s.ms)}
+            className="px-2 py-1 rounded-md text-xs font-mono transition-all"
+            style={{
+              background: speedMs === s.ms ? "rgba(99,102,241,0.2)" : "transparent",
+              color: speedMs === s.ms ? "#a5b4fc" : "rgba(255,255,255,0.25)",
+              fontWeight: speedMs === s.ms ? 600 : 400,
+            }}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Step controls */}
+      <div
+        className="flex items-center gap-0.5 rounded-lg p-0.5"
+        style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.07)" }}
+      >
         <button
           onClick={onReset}
           disabled={atStart}
-          className="p-1.5 rounded text-slate-400 hover:text-slate-200 hover:bg-slate-700/60 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-          title="Reset"
+          title="Reset (R)"
+          className="p-1.5 rounded-md transition-all disabled:opacity-20"
+          style={{ color: "rgba(255,255,255,0.4)" }}
         >
-          <RotateCcw size={15} />
+          <RotateCcw size={13} />
         </button>
-
-        <div className="w-px h-5 bg-slate-700" />
 
         <button
           onClick={onPrev}
           disabled={atStart}
-          className="p-1.5 rounded text-slate-400 hover:text-slate-200 hover:bg-slate-700/60 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-          title="Previous step"
+          title="Prev (←)"
+          className="p-1.5 rounded-md transition-all disabled:opacity-20"
+          style={{ color: "rgba(255,255,255,0.5)" }}
         >
-          <ChevronLeft size={18} />
+          <ChevronLeft size={16} />
         </button>
 
         <button
           onClick={onPlayPause}
           disabled={atEnd && !isPlaying}
-          className="px-3 py-1.5 rounded flex items-center gap-1.5 text-sm font-medium transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+          title={isPlaying ? "Pause (Space)" : "Play (Space)"}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all disabled:opacity-20"
           style={{
-            backgroundColor: isPlaying ? "#334155" : "#6366f1",
+            background: isPlaying ? "rgba(255,255,255,0.07)" : "#6366f1",
             color: "#fff",
+            boxShadow: isPlaying ? "none" : "0 0 14px rgba(99,102,241,0.4)",
           }}
-          title={isPlaying ? "Pause" : "Play"}
         >
-          {isPlaying ? <Pause size={14} /> : <Play size={14} />}
-          <span className="text-xs">{isPlaying ? "Pause" : "Play"}</span>
+          {isPlaying ? <Pause size={12} fill="#fff" /> : <Play size={12} fill="#fff" />}
+          <span>{isPlaying ? "Pause" : "Play"}</span>
         </button>
 
         <button
           onClick={onNext}
           disabled={atEnd}
-          className="p-1.5 rounded text-slate-400 hover:text-slate-200 hover:bg-slate-700/60 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-          title="Next step"
+          title="Next (→)"
+          className="p-1.5 rounded-md transition-all disabled:opacity-20"
+          style={{ color: "rgba(255,255,255,0.5)" }}
         >
-          <ChevronRight size={18} />
+          <ChevronRight size={16} />
         </button>
-      </div>
-
-      <div className="flex items-center gap-2">
-        <span className="text-xs font-mono text-slate-400">
-          Step{" "}
-          <span className="text-slate-200 font-bold">{currentStep + 1}</span>
-          <span className="text-slate-600"> / </span>
-          <span className="text-slate-400">{totalSteps}</span>
-        </span>
-
-        <div className="w-24 h-1.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700/40">
-          <div
-            className="h-full rounded-full transition-all duration-300"
-            style={{
-              width: `${((currentStep + 1) / totalSteps) * 100}%`,
-              backgroundColor: "#6366f1",
-            }}
-          />
-        </div>
       </div>
     </div>
   );
