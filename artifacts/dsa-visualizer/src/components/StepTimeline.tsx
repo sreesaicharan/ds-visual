@@ -33,11 +33,11 @@ export function StepTimeline({ currentStep, totalSteps, bookmarks, steps, onJump
                 style={{
                   height: isActive ? 8 : isPast ? 4 : 3,
                   background: isActive
-                    ? "#6366f1"
+                    ? "#14b8a6"
                     : isPast
-                    ? "rgba(99,102,241,0.45)"
+                    ? "rgba(20,184,166,0.45)"
                     : "rgba(255,255,255,0.08)",
-                  boxShadow: isActive ? "0 0 10px rgba(99,102,241,0.6)" : "none",
+                  boxShadow: isActive ? "0 0 10px rgba(20,184,166,0.6)" : "none",
                 }}
                 animate={{ height: isActive ? 8 : isPast ? 4 : 3 }}
                 transition={{ duration: 0.15 }}
@@ -65,7 +65,7 @@ export function StepTimeline({ currentStep, totalSteps, bookmarks, steps, onJump
                     fontSize: 11,
                   }}
                 >
-                  <span style={{ color: "rgba(99,102,241,0.8)", fontVariantNumeric: "tabular-nums" }}>
+                  <span style={{ color: "rgba(20,184,166,0.8)", fontVariantNumeric: "tabular-nums" }}>
                     {String(i + 1).padStart(2, "0")}
                   </span>
                   {" "}
@@ -82,7 +82,7 @@ export function StepTimeline({ currentStep, totalSteps, bookmarks, steps, onJump
       <div className="flex-shrink-0 text-right">
         <span
           className="font-mono text-sm font-bold tabular-nums"
-          style={{ color: "#6366f1" }}
+          style={{ color: "#14b8a6" }}
         >
           {String(currentStep + 1).padStart(2, "0")}
         </span>

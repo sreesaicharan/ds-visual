@@ -3,10 +3,11 @@ import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft, Download, StickyNote, X, Star, Keyboard,
-  PanelRight, PanelRightClose,
+  PanelRight, PanelRightClose, Code2, Info,
 } from "lucide-react";
 import html2canvas from "html2canvas";
 import type { AnalysisResult } from "@/lib/ai/types";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { ArrayVisualizer } from "@/components/ArrayVisualizer";
 import { HashMapVisualizer } from "@/components/HashMapVisualizer";
 import { LinkedListVisualizer } from "@/components/LinkedListVisualizer";
@@ -26,13 +27,15 @@ interface Props {
 
 export function VisualizerPage({ result }: Props) {
   const [, setLocation] = useLocation();
+  const isMobile = useIsMobile();
   const [currentStep, setCurrentStep] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [speedMs, setSpeedMs] = useState(1500);
   const [annotations, setAnnotations] = useState<Record<number, string>>({});
   const [showNote, setShowNote] = useState<Record<number, boolean>>({});
   const [bookmarks, setBookmarks] = useState<Set<number>>(new Set());
-  const [showSidebar, setShowSidebar] = useState(true);
+  const [showSidebar, setShowSidebar] = useState(false);
+  const [showCode, setShowCode] = useState(false);
   const [showKeys, setShowKeys] = useState(false);
   const [exporting, setExporting] = useState(false);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -124,7 +127,7 @@ export function VisualizerPage({ result }: Props) {
       <div className="min-h-screen flex items-center justify-center" style={{ background: "#060a14" }}>
         <div className="text-center">
           <p className="mb-3 text-sm" style={{ color: "rgba(255,255,255,0.3)" }}>No analysis loaded.</p>
-          <button onClick={() => setLocation("/")} className="text-sm underline" style={{ color: "#818cf8" }}>
+          <button onClick={() => setLocation("/")} className="text-sm underline" style={{ color: "#2dd4bf" }}>
             Analyze a problem →
           </button>
         </div>
@@ -142,33 +145,33 @@ export function VisualizerPage({ result }: Props) {
     <div className="min-h-screen flex flex-col" style={{ background: "#060a14" }}>
       {/* ── Header ─────────────────────────────── */}
       <header
-        className="px-4 py-2.5 flex-shrink-0 flex items-center gap-3"
+        className="px-3 sm:px-4 py-2.5 flex-shrink-0 flex flex-wrap items-center gap-2 sm:gap-3"
         style={{ borderBottom: "1px solid rgba(255,255,255,0.055)" }}
       >
         <button
           onClick={() => { stopPlay(); setLocation("/"); }}
-          className="flex items-center gap-1.5 text-sm transition-colors group"
+          className="flex items-center gap-1.5 text-sm transition-colors group flex-shrink-0"
           style={{ color: "rgba(255,255,255,0.3)" }}
         >
           <ArrowLeft size={13} className="group-hover:-translate-x-0.5 transition-transform" />
-          <span className="font-mono text-xs">back</span>
+          <span className="font-mono text-xs hidden sm:inline">back</span>
         </button>
 
-        <div className="w-px h-4" style={{ background: "rgba(255,255,255,0.07)" }} />
+        <div className="w-px h-4 hidden sm:block" style={{ background: "rgba(255,255,255,0.07)" }} />
 
         {/* Pattern badge */}
         <div
-          className="flex items-center gap-2 px-2.5 py-1 rounded-lg"
-          style={{ background: "rgba(99,102,241,0.08)", border: "1px solid rgba(99,102,241,0.18)" }}
+          className="flex items-center gap-2 px-2.5 py-1 rounded-lg min-w-0"
+          style={{ background: "rgba(20,184,166,0.08)", border: "1px solid rgba(20,184,166,0.18)" }}
         >
-          <span className="w-1.5 h-1.5 rounded-full" style={{ background: "#6366f1", boxShadow: "0 0 6px #6366f1" }} />
-          <span className="text-sm font-semibold" style={{ color: "#a5b4fc" }}>{result.pattern}</span>
+          <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "#14b8a6", boxShadow: "0 0 6px #14b8a6" }} />
+          <span className="text-sm font-semibold truncate max-w-[40vw] sm:max-w-none" style={{ color: "#5eead4" }}>{result.pattern}</span>
         </div>
 
         {/* Bookmarks counter */}
         {bookmarks.size > 0 && (
           <div
-            className="flex items-center gap-1.5 px-2 py-1 rounded-lg"
+            className="flex items-center gap-1.5 px-2 py-1 rounded-lg flex-shrink-0"
             style={{ background: "rgba(251,191,36,0.08)", border: "1px solid rgba(251,191,36,0.15)" }}
           >
             <Star size={11} fill="#fbbf24" style={{ color: "#fbbf24" }} />
@@ -178,11 +181,11 @@ export function VisualizerPage({ result }: Props) {
           </div>
         )}
 
-        <div className="ml-auto flex items-center gap-2">
-          {/* Keyboard hints button */}
+        <div className="ml-auto flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+          {/* Keyboard hints button (desktop only) */}
           <button
             onClick={() => setShowKeys((v) => !v)}
-            className="p-1.5 rounded-lg transition-all"
+            className="p-1.5 rounded-lg transition-all hidden sm:flex"
             style={{
               background: showKeys ? "rgba(255,255,255,0.07)" : "transparent",
               color: "rgba(255,255,255,0.3)",
@@ -193,13 +196,27 @@ export function VisualizerPage({ result }: Props) {
             <Keyboard size={13} />
           </button>
 
+          {/* Code toggle — hero-first: code hidden by default */}
+          <button
+            onClick={() => setShowCode((v) => !v)}
+            className="p-1.5 rounded-lg transition-all"
+            style={{
+              background: showCode ? "rgba(20,184,166,0.1)" : "transparent",
+              color: showCode ? "#2dd4bf" : "rgba(255,255,255,0.3)",
+              border: "1px solid rgba(255,255,255,0.06)",
+            }}
+            title="Toggle code panel"
+          >
+            <Code2 size={13} />
+          </button>
+
           {/* Sidebar toggle */}
           <button
             onClick={() => setShowSidebar((v) => !v)}
             className="p-1.5 rounded-lg transition-all"
             style={{
-              background: showSidebar ? "rgba(99,102,241,0.1)" : "transparent",
-              color: showSidebar ? "#818cf8" : "rgba(255,255,255,0.3)",
+              background: showSidebar ? "rgba(20,184,166,0.1)" : "transparent",
+              color: showSidebar ? "#2dd4bf" : "rgba(255,255,255,0.3)",
               border: "1px solid rgba(255,255,255,0.06)",
             }}
             title="Toggle sidebar"
@@ -207,11 +224,11 @@ export function VisualizerPage({ result }: Props) {
             {showSidebar ? <PanelRightClose size={13} /> : <PanelRight size={13} />}
           </button>
 
-          {/* Export */}
+          {/* Export (desktop only — icon+label takes too much space on phones) */}
           <button
             onClick={handleExport}
             disabled={exporting}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all disabled:opacity-40"
+            className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all disabled:opacity-40"
             style={{
               background: "rgba(255,255,255,0.04)",
               border: "1px solid rgba(255,255,255,0.08)",
@@ -264,7 +281,7 @@ export function VisualizerPage({ result }: Props) {
               <div key={key} className="flex items-center justify-between gap-6 mb-1.5">
                 <kbd
                   className="font-mono text-xs px-2 py-0.5 rounded"
-                  style={{ background: "rgba(255,255,255,0.07)", color: "#a5b4fc", border: "1px solid rgba(255,255,255,0.1)" }}
+                  style={{ background: "rgba(255,255,255,0.07)", color: "#5eead4", border: "1px solid rgba(255,255,255,0.1)" }}
                 >
                   {key}
                 </kbd>
@@ -279,8 +296,8 @@ export function VisualizerPage({ result }: Props) {
       <div className="flex-1 flex overflow-hidden min-h-0">
         {/* Left: visualizations */}
         <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-          <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4">
-            {/* Step card */}
+          <div className="flex-1 overflow-y-auto p-3 sm:p-4 flex flex-col gap-4">
+            {/* Step card — the hero: visualization takes the largest, most prominent space */}
             <AnimatePresence mode="wait">
               <motion.div
                 key={currentStep}
@@ -289,7 +306,7 @@ export function VisualizerPage({ result }: Props) {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -5 }}
                 transition={{ duration: 0.15 }}
-                className="relative rounded-2xl p-4 overflow-hidden"
+                className="relative rounded-2xl p-3 sm:p-4 overflow-hidden"
                 style={{
                   background: "rgba(255,255,255,0.018)",
                   border: "1px solid rgba(255,255,255,0.07)",
@@ -307,7 +324,7 @@ export function VisualizerPage({ result }: Props) {
                 <div className="flex items-start gap-3 relative z-10">
                   <div
                     className="flex-shrink-0 font-mono text-xs px-2 py-0.5 rounded-md mt-0.5"
-                    style={{ background: "rgba(99,102,241,0.12)", color: "#818cf8", border: "1px solid rgba(99,102,241,0.18)" }}
+                    style={{ background: "rgba(20,184,166,0.12)", color: "#2dd4bf", border: "1px solid rgba(20,184,166,0.18)" }}
                   >
                     {String(currentStep + 1).padStart(2, "0")}
                   </div>
@@ -331,7 +348,7 @@ export function VisualizerPage({ result }: Props) {
                       <button
                         onClick={() => setShowNote((p) => ({ ...p, [currentStep]: !p[currentStep] }))}
                         className="flex items-center gap-1.5 text-xs transition-colors"
-                        style={{ color: hasNote ? "#a78bfa" : "rgba(255,255,255,0.25)" }}
+                        style={{ color: hasNote ? "#f472b6" : "rgba(255,255,255,0.25)" }}
                       >
                         <StickyNote size={11} />
                         {noteOpen ? "Hide note" : hasNote ? "Note ✎" : "Add note"}
@@ -356,10 +373,10 @@ export function VisualizerPage({ result }: Props) {
                             rows={2}
                             className="w-full font-mono text-xs rounded-xl px-3 py-2 resize-none outline-none"
                             style={{
-                              background: "rgba(167,139,250,0.05)",
-                              border: "1px solid rgba(167,139,250,0.2)",
+                              background: "rgba(244,114,182,0.05)",
+                              border: "1px solid rgba(244,114,182,0.2)",
                               color: "rgba(255,255,255,0.65)",
-                              caretColor: "#a78bfa",
+                              caretColor: "#f472b6",
                             }}
                           />
                           {annotations[currentStep] && (
@@ -377,10 +394,10 @@ export function VisualizerPage({ result }: Props) {
                   </div>
                 </div>
 
-                {/* Visualizers */}
-                <div className="relative z-10 mt-4 space-y-4">
+                {/* Visualizers — the hero content */}
+                <div className="relative z-10 mt-4 space-y-4 overflow-x-auto">
                   {(state.arrays?.length ?? 0) > 0 && (
-                    <div className="flex flex-wrap gap-6">
+                    <div className="flex flex-wrap gap-4 sm:gap-6">
                       {state.arrays.map((arr, i) => (
                         <ArrayVisualizer key={`arr-${arr.name}-${i}`} arrayState={arr} />
                       ))}
@@ -449,16 +466,43 @@ export function VisualizerPage({ result }: Props) {
             {/* Variables */}
             <VariablesPanel variables={state.variables} />
 
-            {/* Code panel */}
-            <div style={{ height: 300, flexShrink: 0 }}>
-              <CodePanel
-                code={result.code}
-                javaCode={result.javaCode}
-                cppCode={result.cppCode}
-                highlightStart={step.codeLineStart}
-                highlightEnd={step.codeLineEnd}
-              />
-            </div>
+            {/* Code panel — collapsed by default so the visualization stays the hero */}
+            <AnimatePresence initial={false}>
+              {showCode && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: isMobile ? 260 : 300, opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                  style={{ flexShrink: 0, overflow: "hidden" }}
+                >
+                  <div style={{ height: isMobile ? 260 : 300 }}>
+                    <CodePanel
+                      code={result.code}
+                      javaCode={result.javaCode}
+                      cppCode={result.cppCode}
+                      highlightStart={step.codeLineStart}
+                      highlightEnd={step.codeLineEnd}
+                    />
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {!showCode && (
+              <button
+                onClick={() => setShowCode(true)}
+                className="flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-mono transition-all flex-shrink-0"
+                style={{
+                  background: "rgba(255,255,255,0.02)",
+                  border: "1px dashed rgba(255,255,255,0.1)",
+                  color: "rgba(255,255,255,0.3)",
+                }}
+              >
+                <Code2 size={12} />
+                Show code
+              </button>
+            )}
           </div>
 
           {/* ── Timeline ─────────────────────── */}
@@ -471,24 +515,71 @@ export function VisualizerPage({ result }: Props) {
           />
         </div>
 
-        {/* Right: metadata sidebar */}
+        {/* Right: metadata sidebar — desktop: pushes content; mobile: overlay drawer */}
+        {!isMobile && (
+          <AnimatePresence>
+            {showSidebar && (
+              <motion.div
+                initial={{ width: 0, opacity: 0 }}
+                animate={{ width: 280, opacity: 1 }}
+                exit={{ width: 0, opacity: 0 }}
+                transition={{ duration: 0.22 }}
+                className="flex-shrink-0 overflow-hidden"
+                style={{ borderLeft: "1px solid rgba(255,255,255,0.05)" }}
+              >
+                <div className="w-[280px] h-full overflow-y-auto p-4">
+                  <MetadataPanel result={result} />
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        )}
+      </div>
+
+      {/* Mobile sidebar drawer */}
+      {isMobile && (
         <AnimatePresence>
           {showSidebar && (
-            <motion.div
-              initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 280, opacity: 1 }}
-              exit={{ width: 0, opacity: 0 }}
-              transition={{ duration: 0.22 }}
-              className="flex-shrink-0 overflow-hidden"
-              style={{ borderLeft: "1px solid rgba(255,255,255,0.05)" }}
-            >
-              <div className="w-[280px] h-full overflow-y-auto p-4">
-                <MetadataPanel result={result} />
-              </div>
-            </motion.div>
+            <>
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="fixed inset-0 z-40"
+                style={{ background: "rgba(0,0,0,0.5)" }}
+                onClick={() => setShowSidebar(false)}
+              />
+              <motion.div
+                initial={{ x: "100%" }}
+                animate={{ x: 0 }}
+                exit={{ x: "100%" }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="fixed top-0 right-0 bottom-0 z-50 w-[85vw] max-w-[320px] overflow-y-auto"
+                style={{
+                  background: "#0b0f1a",
+                  borderLeft: "1px solid rgba(255,255,255,0.08)",
+                  boxShadow: "-16px 0 40px rgba(0,0,0,0.4)",
+                }}
+              >
+                <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+                  <div className="flex items-center gap-1.5">
+                    <Info size={13} style={{ color: "#2dd4bf" }} />
+                    <span className="font-mono text-xs uppercase tracking-wider" style={{ color: "rgba(255,255,255,0.4)" }}>
+                      Details
+                    </span>
+                  </div>
+                  <button onClick={() => setShowSidebar(false)} style={{ color: "rgba(255,255,255,0.4)" }}>
+                    <X size={16} />
+                  </button>
+                </div>
+                <div className="p-4">
+                  <MetadataPanel result={result} />
+                </div>
+              </motion.div>
+            </>
           )}
         </AnimatePresence>
-      </div>
+      )}
     </div>
   );
 }

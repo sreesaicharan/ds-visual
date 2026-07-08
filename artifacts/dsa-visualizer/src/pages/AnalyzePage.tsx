@@ -23,7 +23,7 @@ const EXAMPLES: Record<string, { tag: string; color: string; text: string }> = {
   },
   "Reverse Linked List": {
     tag: "Linked List",
-    color: "#a855f7",
+    color: "#06b6d4",
     text: `Reverse Linked List\n\nGiven the head of a singly linked list, reverse the list and return the reversed list.\n\nExample:\nInput: head = [1,2,3,4,5]\nOutput: [5,4,3,2,1]`,
   },
   "Inorder Traversal": {
@@ -104,41 +104,41 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
     >
       {/* ── Header ───────────────────────────────── */}
       <header
-        className="px-6 py-3 flex items-center justify-between flex-shrink-0"
+        className="px-4 sm:px-6 py-3 flex items-center justify-between flex-shrink-0 gap-2"
         style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}
       >
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
           <div
-            className="w-6 h-6 rounded-md flex items-center justify-center"
+            className="w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0"
             style={{
-              background: "linear-gradient(135deg,#6366f1,#a855f7)",
-              boxShadow: "0 0 12px rgba(99,102,241,0.4)",
+              background: "linear-gradient(135deg,#14b8a6,#06b6d4)",
+              boxShadow: "0 0 12px rgba(20,184,166,0.4)",
             }}
           >
             <TerminalSquare size={13} color="#fff" />
           </div>
           <span
-            className="font-mono text-sm font-bold tracking-tight"
+            className="font-mono text-sm font-bold tracking-tight truncate"
             style={{ color: "rgba(255,255,255,0.9)" }}
           >
-            DSA<span style={{ color: "#6366f1" }}>.</span>TRACE
+            DSA<span style={{ color: "#14b8a6" }}>.</span>TRACE
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
           <div
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-full"
+            className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full"
             style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.07)" }}
           >
-            <Cpu size={11} style={{ color: "#6366f1" }} />
+            <Cpu size={11} style={{ color: "#14b8a6" }} />
             <span className="font-mono text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>
               Groq · Llama-3.3-70B
             </span>
           </div>
           {history.length > 0 && (
             <span
-              className="font-mono text-xs px-2 py-0.5 rounded-full"
-              style={{ background: "rgba(99,102,241,0.1)", color: "#818cf8", border: "1px solid rgba(99,102,241,0.15)" }}
+              className="font-mono text-xs px-2 py-0.5 rounded-full whitespace-nowrap"
+              style={{ background: "rgba(20,184,166,0.1)", color: "#2dd4bf", border: "1px solid rgba(20,184,166,0.15)" }}
             >
               {history.length} solved
             </span>
@@ -146,7 +146,7 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
         </div>
       </header>
 
-      <main className="flex-1 flex flex-col items-center px-6 py-10 gap-8">
+      <main className="flex-1 flex flex-col items-center px-4 sm:px-6 py-6 sm:py-10 gap-6 sm:gap-8">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -157,19 +157,19 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
           <div>
             <p
               className="font-mono text-xs uppercase tracking-widest mb-2"
-              style={{ color: "rgba(99,102,241,0.7)" }}
+              style={{ color: "rgba(20,184,166,0.7)" }}
             >
               ◈ Algorithm Visualizer
             </p>
             <h1
-              className="text-4xl font-bold leading-none tracking-tight mb-3"
+              className="text-3xl sm:text-4xl font-bold leading-tight sm:leading-none tracking-tight mb-3"
               style={{ color: "#fff" }}
             >
               Paste a problem.
               <br />
               <span
                 style={{
-                  background: "linear-gradient(90deg, #818cf8 0%, #c084fc 100%)",
+                  background: "linear-gradient(90deg, #2dd4bf 0%, #5eead4 100%)",
                   WebkitBackgroundClip: "text",
                   WebkitTextFillColor: "transparent",
                 }}
@@ -243,7 +243,7 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
               <span className="font-mono text-xs" style={{ color: "rgba(255,255,255,0.2)" }}>
                 $ paste-problem
                 {problemText.trim() && (
-                  <span style={{ color: "#6366f1" }}> ✓</span>
+                  <span style={{ color: "#14b8a6" }}> ✓</span>
                 )}
               </span>
               {problemText.length > 0 && (
@@ -261,7 +261,7 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
               <div className="flex">
                 <div
                   className="flex-shrink-0 flex items-start pt-4 pl-4 pr-2"
-                  style={{ color: "rgba(99,102,241,0.5)" }}
+                  style={{ color: "rgba(20,184,166,0.5)" }}
                 >
                   <span className="font-mono text-sm">›</span>
                 </div>
@@ -274,7 +274,7 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
                   }}
                   placeholder={"Paste your problem here…\n\nInclude:\n  • Problem title & description\n  • Example input/output\n\nTip: Ctrl+Enter to analyze"}
                   className="flex-1 bg-transparent py-4 pr-4 text-sm resize-none outline-none font-mono leading-relaxed"
-                  style={{ color: "rgba(255,255,255,0.78)", caretColor: "#818cf8" }}
+                  style={{ color: "rgba(255,255,255,0.78)", caretColor: "#2dd4bf" }}
                   rows={10}
                   disabled={loading}
                   spellCheck={false}
@@ -314,12 +314,12 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
                     background:
                       loading || !problemText.trim()
                         ? "rgba(255,255,255,0.06)"
-                        : "linear-gradient(135deg, #6366f1, #a855f7)",
+                        : "linear-gradient(135deg, #14b8a6, #06b6d4)",
                     color: "#fff",
                     boxShadow:
                       loading || !problemText.trim()
                         ? "none"
-                        : "0 0 24px rgba(99,102,241,0.35)",
+                        : "0 0 24px rgba(20,184,166,0.35)",
                   }}
                 >
                   {loading ? (
@@ -379,7 +379,7 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
                 </span>
                 <span
                   className="font-mono text-xs px-1.5 py-0.5 rounded"
-                  style={{ background: "rgba(99,102,241,0.12)", color: "#818cf8" }}
+                  style={{ background: "rgba(20,184,166,0.12)", color: "#2dd4bf" }}
                 >
                   {history.length}
                 </span>
@@ -427,8 +427,8 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
                               <span
                                 className="font-mono text-xs px-1.5 py-0.5 rounded"
                                 style={{
-                                  background: "rgba(99,102,241,0.1)",
-                                  color: "#818cf8",
+                                  background: "rgba(20,184,166,0.1)",
+                                  color: "#2dd4bf",
                                   fontSize: 10,
                                 }}
                               >

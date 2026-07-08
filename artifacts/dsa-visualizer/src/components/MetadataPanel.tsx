@@ -25,7 +25,7 @@ function Section({
       }}
     >
       <div className="flex items-center gap-2 mb-3">
-        <span style={{ color: accent ?? "#a78bfa" }}>{icon}</span>
+        <span style={{ color: accent ?? "#f472b6" }}>{icon}</span>
         <span
           className="text-xs font-semibold uppercase tracking-wider"
           style={{ color: "rgba(255,255,255,0.4)" }}
@@ -43,7 +43,7 @@ function BulletList({ items, accent }: { items: string[]; accent?: string }) {
     <ul className="space-y-1.5">
       {items.map((item, i) => (
         <li key={i} className="flex gap-2 text-sm" style={{ color: "rgba(255,255,255,0.6)" }}>
-          <span className="mt-0.5 flex-shrink-0" style={{ color: accent ?? "#a78bfa" }}>
+          <span className="mt-0.5 flex-shrink-0" style={{ color: accent ?? "#f472b6" }}>
             ›
           </span>
           <span>{item}</span>
@@ -79,7 +79,7 @@ function SimilarCard({ problem }: { problem: SimilarProblem }) {
       </div>
       <span
         className="text-xs px-1.5 py-0.5 rounded font-mono"
-        style={{ background: "rgba(167,139,250,0.1)", color: "#a78bfa" }}
+        style={{ background: "rgba(244,114,182,0.1)", color: "#f472b6" }}
       >
         {problem.pattern}
       </span>
@@ -172,8 +172,8 @@ export function MetadataPanel({ result }: Props) {
         <BulletList items={result.commonMistakes} accent="#ef4444" />
       </Section>
 
-      <Section icon={<Shield size={14} />} title="Edge Cases" accent="#a78bfa">
-        <BulletList items={result.edgeCases} accent="#a78bfa" />
+      <Section icon={<Shield size={14} />} title="Edge Cases" accent="#f472b6">
+        <BulletList items={result.edgeCases} accent="#f472b6" />
       </Section>
 
       <Section icon={<Bookmark size={14} />} title="Memory Hook" accent="#34d399">

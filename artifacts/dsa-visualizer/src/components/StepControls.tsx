@@ -45,8 +45,8 @@ export function StepControls({
             onClick={() => onSpeedChange(s.ms)}
             className="px-2 py-1 rounded-md text-xs font-mono transition-all"
             style={{
-              background: speedMs === s.ms ? "rgba(99,102,241,0.2)" : "transparent",
-              color: speedMs === s.ms ? "#a5b4fc" : "rgba(255,255,255,0.25)",
+              background: speedMs === s.ms ? "rgba(20,184,166,0.2)" : "transparent",
+              color: speedMs === s.ms ? "#5eead4" : "rgba(255,255,255,0.25)",
               fontWeight: speedMs === s.ms ? 600 : 400,
             }}
           >
@@ -86,9 +86,9 @@ export function StepControls({
           title={isPlaying ? "Pause (Space)" : "Play (Space)"}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all disabled:opacity-20"
           style={{
-            background: isPlaying ? "rgba(255,255,255,0.07)" : "#6366f1",
+            background: isPlaying ? "rgba(255,255,255,0.07)" : "#14b8a6",
             color: "#fff",
-            boxShadow: isPlaying ? "none" : "0 0 14px rgba(99,102,241,0.4)",
+            boxShadow: isPlaying ? "none" : "0 0 14px rgba(20,184,166,0.4)",
           }}
         >
           {isPlaying ? <Pause size={12} fill="#fff" /> : <Play size={12} fill="#fff" />}
