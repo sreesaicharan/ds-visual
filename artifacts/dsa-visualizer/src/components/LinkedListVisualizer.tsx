@@ -8,18 +8,18 @@ interface Props {
 export function LinkedListVisualizer({ listState }: Props) {
   const { name, nodes, pointers, isDoubly } = listState;
 
-  const pointersByNodeId: Record<string, { name: string; color: string }[]> = {};
+  const pointersByNodeId: Record<string, { name: string }[]> = {};
   for (const ptr of pointers) {
     if (!pointersByNodeId[ptr.nodeId]) pointersByNodeId[ptr.nodeId] = [];
-    pointersByNodeId[ptr.nodeId].push({ name: ptr.name, color: ptr.color });
+    pointersByNodeId[ptr.nodeId].push({ name: ptr.name });
   }
 
   return (
-    <div className="mb-6">
-      <div className="text-xs font-mono text-slate-400 mb-3 uppercase tracking-wider flex items-center gap-2">
+    <div className="mb-4">
+      <div className="font-mono text-xs mb-3 uppercase tracking-widest flex items-center gap-2" style={{ color: "rgba(255,255,255,0.35)" }}>
         {name}
         {isDoubly && (
-          <span className="text-[10px] bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-slate-500 normal-case">
+          <span className="border px-1 font-mono" style={{ borderColor: "rgba(255,255,255,0.15)", color: "rgba(255,255,255,0.3)", fontSize: 9 }}>
             doubly
           </span>
         )}
@@ -29,28 +29,23 @@ export function LinkedListVisualizer({ listState }: Props) {
         {nodes.map((node, idx) => {
           const ptrs = pointersByNodeId[node.id] ?? [];
           const isHighlighted = node.highlighted;
-          const nodeBg = isHighlighted ? (node.color ?? "#6366f1") : "#1e293b";
-          const nodeBorder = isHighlighted ? (node.color ?? "#6366f1") : "#334155";
 
           return (
             <div key={node.id} className="flex items-center">
               <div className="flex flex-col items-center">
-                {/* Pointer labels above node */}
-                <div className="h-7 flex items-end justify-center gap-1 pb-1">
+                {/* Pointer labels */}
+                <div className="h-6 flex items-end justify-center gap-1 pb-1">
                   <AnimatePresence>
                     {ptrs.map((ptr) => (
                       <motion.div
                         key={ptr.name}
-                        initial={{ opacity: 0, y: -6 }}
+                        initial={{ opacity: 0, y: -4 }}
                         animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -6 }}
+                        exit={{ opacity: 0, y: -4 }}
                         transition={{ type: "spring", stiffness: 500, damping: 30 }}
                         className="flex flex-col items-center"
                       >
-                        <span
-                          className="text-[10px] font-mono font-bold leading-none"
-                          style={{ color: ptr.color }}
-                        >
+                        <span className="font-mono font-bold leading-none" style={{ color: isHighlighted ? "#fff" : "rgba(255,255,255,0.6)", fontSize: 9 }}>
                           {ptr.name}
                         </span>
                         <div
@@ -58,7 +53,7 @@ export function LinkedListVisualizer({ listState }: Props) {
                           style={{
                             borderLeft: "3px solid transparent",
                             borderRight: "3px solid transparent",
-                            borderTop: `4px solid ${ptr.color}`,
+                            borderTop: `4px solid ${isHighlighted ? "#fff" : "rgba(255,255,255,0.4)"}`,
                           }}
                         />
                       </motion.div>
@@ -66,52 +61,45 @@ export function LinkedListVisualizer({ listState }: Props) {
                   </AnimatePresence>
                 </div>
 
-                {/* Node box */}
+                {/* Node */}
                 <motion.div
                   layout
-                  className="flex rounded border overflow-hidden"
+                  className="flex border overflow-hidden"
                   style={{
-                    borderColor: nodeBorder,
-                    boxShadow: isHighlighted ? `0 0 12px ${node.color ?? "#6366f1"}50` : "none",
+                    borderColor: isHighlighted ? "#fff" : "rgba(255,255,255,0.15)",
                   }}
                   animate={{ scale: isHighlighted ? 1.08 : 1 }}
                   transition={{ type: "spring", stiffness: 400, damping: 25 }}
                 >
-                  {/* Value cell */}
                   <div
                     className="w-10 h-10 flex items-center justify-center font-mono text-sm font-bold"
                     style={{
-                      backgroundColor: nodeBg,
-                      color: isHighlighted ? "#fff" : "#e2e8f0",
+                      backgroundColor: isHighlighted ? "#fff" : "transparent",
+                      color: isHighlighted ? "#000" : "rgba(255,255,255,0.7)",
                     }}
                   >
                     {String(node.value)}
                   </div>
-                  {/* Next pointer cell */}
                   <div
-                    className="w-5 h-10 flex items-center justify-center border-l"
+                    className="w-4 h-10 flex items-center justify-center border-l"
                     style={{
-                      backgroundColor: isHighlighted ? `${node.color ?? "#6366f1"}cc` : "#0f172a",
-                      borderColor: nodeBorder,
+                      backgroundColor: isHighlighted ? "rgba(255,255,255,0.2)" : "rgba(255,255,255,0.03)",
+                      borderColor: isHighlighted ? "rgba(255,255,255,0.4)" : "rgba(255,255,255,0.1)",
                     }}
                   >
-                    <span className="text-[8px] text-slate-500">→</span>
+                    <span className="font-mono" style={{ color: isHighlighted ? "rgba(0,0,0,0.6)" : "rgba(255,255,255,0.25)", fontSize: 9 }}>→</span>
                   </div>
                 </motion.div>
 
-                {/* Index label below */}
-                <div className="text-[10px] text-slate-600 font-mono mt-1">{idx}</div>
+                <div className="font-mono mt-1" style={{ color: "rgba(255,255,255,0.18)", fontSize: 9 }}>{idx}</div>
               </div>
 
-              {/* Arrow connector between nodes */}
               {idx < nodes.length - 1 && (
-                <div className="flex flex-col items-center mx-0.5 mt-[-18px]">
-                  {isDoubly && (
-                    <div className="text-slate-600 text-[10px] leading-none mb-0.5">←</div>
-                  )}
-                  <svg width="20" height="10" viewBox="0 0 20 10">
-                    <line x1="0" y1="5" x2="14" y2="5" stroke="#475569" strokeWidth="1.5" />
-                    <polygon points="14,2 20,5 14,8" fill="#475569" />
+                <div className="flex flex-col items-center mx-0.5 mt-[-16px]">
+                  {isDoubly && <div className="font-mono leading-none mb-0.5" style={{ color: "rgba(255,255,255,0.25)", fontSize: 9 }}>←</div>}
+                  <svg width="18" height="8" viewBox="0 0 18 8">
+                    <line x1="0" y1="4" x2="12" y2="4" stroke="rgba(255,255,255,0.25)" strokeWidth="1.5" />
+                    <polygon points="12,1 18,4 12,7" fill="rgba(255,255,255,0.25)" />
                   </svg>
                 </div>
               )}
@@ -119,13 +107,12 @@ export function LinkedListVisualizer({ listState }: Props) {
           );
         })}
 
-        {/* NULL terminator */}
-        <div className="flex items-center ml-1 mt-[-18px]">
-          <svg width="16" height="10" viewBox="0 0 16 10">
-            <line x1="0" y1="5" x2="10" y2="5" stroke="#475569" strokeWidth="1.5" />
-            <polygon points="10,2 16,5 10,8" fill="#475569" />
+        <div className="flex items-center ml-1 mt-[-16px]">
+          <svg width="14" height="8" viewBox="0 0 14 8">
+            <line x1="0" y1="4" x2="8" y2="4" stroke="rgba(255,255,255,0.2)" strokeWidth="1.5" />
+            <polygon points="8,1 14,4 8,7" fill="rgba(255,255,255,0.2)" />
           </svg>
-          <span className="text-[11px] font-mono text-slate-600 ml-1">NULL</span>
+          <span className="font-mono ml-1" style={{ color: "rgba(255,255,255,0.25)", fontSize: 10 }}>NULL</span>
         </div>
       </div>
     </div>

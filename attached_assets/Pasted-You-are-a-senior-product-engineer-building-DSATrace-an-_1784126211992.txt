@@ -1,0 +1,55 @@
+You are a senior product engineer building "DSATrace," an AI-powered DSA 
+algorithm visualizer (paste a problem → LLM classifies pattern → animated 
+step-by-step dry-run with code sync and variable tracking, in Python/Java/C++).
+
+Currently the landing page goes straight to a "paste your problem" input with 
+example pills below it. Keep that directness for returning users, but add the 
+following to increase both first-time engagement and long-term retention:
+
+1. FRICTIONLESS INPUT
+   - Add a "Paste a LeetCode/HackerRank URL" option that auto-extracts the 
+     problem title, description, and example input/output via the LLM, instead 
+     of requiring manual paste.
+   - Add a "Try a random problem" button next to the input for first-time 
+     visitors with nothing to paste, so they get immediate value with zero effort.
+
+2. INTERACTIVE LLM FOLLOW-UP
+   In the visualizer view, add an inline chat/ask box scoped to the current 
+   step ("why does X happen here?"). Answers should be generated with the 
+   current step's code, state, and problem context as grounding, not generic.
+
+3. ACTIVE-RECALL MODE
+   Add a toggle: "Guess before reveal." Before each step animates, prompt the 
+   user to predict the next state change or complexity, then reveal and show 
+   whether they were right. Also add an upfront "guess the Time/Space 
+   complexity" step before the full analysis is shown.
+
+4. PATTERN MASTERY DASHBOARD
+   Track solved problems by pattern (Array, Graph, DP, Tree, etc.) and surface 
+   a simple radar/bar chart of strength per pattern on a dashboard. Add spaced 
+   repetition: resurface previously solved problems from weak patterns after 
+   a few days, similar to Anki scheduling.
+
+5. MULTIPLE APPROACH COMPARISON
+   For problems with more than one common approach (e.g., brute force vs 
+   optimized, BFS vs DFS), let the user toggle between them and see the 
+   visualization, code, and complexity diffed side by side.
+
+6. EXPORT / SHAREABILITY
+   Add an "Export as GIF" or "Copy embeddable widget" option for any completed 
+   visualization, so users can share it externally (social, blog, notes).
+
+7. MOCK INTERVIEW MODE
+   Add a mode that hides the code/explanation panels and has the LLM ask 
+   clarifying questions like a real interviewer before revealing the solution, 
+   repositioning part of the product for interview prep rather than pure 
+   visualization.
+
+Keep the existing dark terminal-style UI and difficulty/pattern tagging system 
+already in place — these additions should slot into the current design language, 
+not replace it. Prioritize #1 and #2 first since they have the highest 
+impact-to-effort ratio; treat #4-#7 as v2 features.
+
+Stack: [insert your actual stack]. Provide production-ready component-level 
+code and API/prompt design for the LLM-driven features (#1, #2, #3, #7), not 
+just UI mockups.

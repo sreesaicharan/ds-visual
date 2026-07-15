@@ -11,9 +11,9 @@ interface Props {
 type Lang = "python" | "java" | "cpp";
 
 const LANG_LABELS: Record<Lang, { label: string; file: string }> = {
-  python: { label: "Python", file: "solution.py" },
-  java: { label: "Java", file: "Solution.java" },
-  cpp: { label: "C++", file: "solution.cpp" },
+  python: { label: "PY", file: "solution.py" },
+  java: { label: "JV", file: "Solution.java" },
+  cpp: { label: "C+", file: "solution.cpp" },
 };
 
 export function CodePanel({ code, javaCode, cppCode, highlightStart, highlightEnd }: Props) {
@@ -30,34 +30,25 @@ export function CodePanel({ code, javaCode, cppCode, highlightStart, highlightEn
   }, [highlightStart, lang]);
 
   return (
-    <div
-      className="rounded-xl border overflow-hidden h-full flex flex-col"
-      style={{ background: "#0b0f1a", borderColor: "rgba(255,255,255,0.07)" }}
-    >
+    <div className="border overflow-hidden h-full flex flex-col" style={{ background: "#000", borderColor: "rgba(255,255,255,0.12)" }}>
       {/* Title bar */}
       <div
-        className="px-4 py-2.5 flex items-center gap-3 flex-shrink-0"
-        style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}
+        className="px-3 py-2 flex items-center gap-3 flex-shrink-0"
+        style={{ borderBottom: "1px solid rgba(255,255,255,0.08)" }}
       >
-        <div className="flex items-center gap-1.5">
-          <div className="w-2.5 h-2.5 rounded-full" style={{ background: "#ff5f57" }} />
-          <div className="w-2.5 h-2.5 rounded-full" style={{ background: "#febc2e" }} />
-          <div className="w-2.5 h-2.5 rounded-full" style={{ background: "#28c840" }} />
-        </div>
-
-        <div
-          className="flex items-center rounded-lg p-0.5 ml-2"
-          style={{ background: "rgba(255,255,255,0.05)" }}
-        >
+        <div className="flex items-center border" style={{ borderColor: "rgba(255,255,255,0.12)" }}>
           {(Object.keys(LANG_LABELS) as Lang[]).map((l) => (
             <button
               key={l}
               onClick={() => setLang(l)}
-              className="px-3 py-1 rounded-md text-xs font-semibold transition-all"
+              className="px-3 py-1 font-mono transition-all"
               style={{
-                background: lang === l ? "rgba(255,255,255,0.1)" : "transparent",
-                color: lang === l ? "#fff" : "rgba(255,255,255,0.3)",
-                letterSpacing: "0.02em",
+                background: lang === l ? "#fff" : "transparent",
+                color: lang === l ? "#000" : "rgba(255,255,255,0.3)",
+                fontWeight: lang === l ? 700 : 400,
+                fontSize: 11,
+                letterSpacing: "0.05em",
+                borderRight: l !== "cpp" ? "1px solid rgba(255,255,255,0.1)" : "none",
               }}
             >
               {LANG_LABELS[l].label}
@@ -65,38 +56,36 @@ export function CodePanel({ code, javaCode, cppCode, highlightStart, highlightEn
           ))}
         </div>
 
-        <span className="ml-auto text-xs font-mono" style={{ color: "rgba(255,255,255,0.18)" }}>
+        <span className="ml-auto font-mono" style={{ color: "rgba(255,255,255,0.18)", fontSize: 10 }}>
           {LANG_LABELS[lang].file}
         </span>
       </div>
 
-      {/* Code lines */}
-      <div className="overflow-y-auto flex-1 py-2">
+      {/* Code */}
+      <div className="overflow-y-auto flex-1 py-1">
         <pre className="text-sm leading-6">
           {lines.map((line, i) => {
             const lineNum = i + 1;
-            const isActive =
-              lang === "python" && lineNum >= highlightStart && lineNum <= highlightEnd;
-
+            const isActive = lang === "python" && lineNum >= highlightStart && lineNum <= highlightEnd;
             return (
               <div
                 key={i}
                 ref={isActive ? activeLineRef : null}
                 className="flex transition-colors"
                 style={{
-                  backgroundColor: isActive ? "rgba(249,115,22,0.12)" : "transparent",
-                  borderLeft: isActive ? "2px solid #f97316" : "2px solid transparent",
+                  backgroundColor: isActive ? "rgba(255,255,255,0.08)" : "transparent",
+                  borderLeft: isActive ? "2px solid #fff" : "2px solid transparent",
                 }}
               >
                 <span
                   className="select-none text-right px-3 w-10 flex-shrink-0 font-mono text-xs leading-6"
-                  style={{ color: isActive ? "#fb923c" : "rgba(255,255,255,0.18)" }}
+                  style={{ color: isActive ? "rgba(255,255,255,0.6)" : "rgba(255,255,255,0.15)" }}
                 >
                   {lineNum}
                 </span>
                 <span
                   className="font-mono text-sm px-2 whitespace-pre leading-6"
-                  style={{ color: isActive ? "#f1f5f9" : "rgba(255,255,255,0.6)" }}
+                  style={{ color: isActive ? "#fff" : "rgba(255,255,255,0.5)" }}
                 >
                   {line || " "}
                 </span>
@@ -107,12 +96,9 @@ export function CodePanel({ code, javaCode, cppCode, highlightStart, highlightEn
       </div>
 
       {lang !== "python" && (
-        <div
-          className="px-4 py-2 flex-shrink-0"
-          style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}
-        >
-          <span className="text-xs" style={{ color: "rgba(255,255,255,0.2)" }}>
-            ℹ Line sync follows Python tab
+        <div className="px-3 py-1.5 flex-shrink-0" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+          <span className="font-mono" style={{ color: "rgba(255,255,255,0.18)", fontSize: 10 }}>
+            ℹ line sync follows python
           </span>
         </div>
       )}

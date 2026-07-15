@@ -34,20 +34,18 @@ export function StepControls({
 
   return (
     <div className="flex items-center gap-2">
-      {/* Speed selector */}
-      <div
-        className="flex items-center rounded-lg p-0.5"
-        style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.07)" }}
-      >
+      {/* Speed */}
+      <div className="flex items-center border" style={{ borderColor: "rgba(255,255,255,0.1)" }}>
         {SPEEDS.map((s) => (
           <button
             key={s.ms}
             onClick={() => onSpeedChange(s.ms)}
-            className="px-2 py-1.5 sm:py-1 rounded-md text-xs font-mono transition-all"
+            className="px-2 py-1.5 sm:py-1 font-mono transition-all"
             style={{
-              background: speedMs === s.ms ? "rgba(20,184,166,0.2)" : "transparent",
-              color: speedMs === s.ms ? "#5eead4" : "rgba(255,255,255,0.25)",
-              fontWeight: speedMs === s.ms ? 600 : 400,
+              background: speedMs === s.ms ? "#fff" : "transparent",
+              color: speedMs === s.ms ? "#000" : "rgba(255,255,255,0.3)",
+              fontWeight: speedMs === s.ms ? 700 : 400,
+              fontSize: 11,
               minWidth: 36,
             }}
           >
@@ -56,27 +54,26 @@ export function StepControls({
         ))}
       </div>
 
-      {/* Step controls */}
-      <div
-        className="flex items-center gap-0.5 rounded-lg p-0.5"
-        style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.07)" }}
-      >
+      {/* Nav */}
+      <div className="flex items-center border" style={{ borderColor: "rgba(255,255,255,0.1)" }}>
         <button
           onClick={onReset}
           disabled={atStart}
           title="Reset (R)"
-          className="p-2 sm:p-1.5 rounded-md transition-all disabled:opacity-20"
-          style={{ color: "rgba(255,255,255,0.4)" }}
+          className="p-2 sm:p-1.5 transition-all disabled:opacity-20"
+          style={{ color: "rgba(255,255,255,0.35)" }}
         >
           <RotateCcw size={13} />
         </button>
+
+        <div style={{ width: 1, height: 20, background: "rgba(255,255,255,0.08)" }} />
 
         <button
           onClick={onPrev}
           disabled={atStart}
           title="Prev (←)"
-          className="p-2 sm:p-1.5 rounded-md transition-all disabled:opacity-20"
-          style={{ color: "rgba(255,255,255,0.5)" }}
+          className="p-2 sm:p-1.5 transition-all disabled:opacity-20"
+          style={{ color: "rgba(255,255,255,0.45)" }}
         >
           <ChevronLeft size={18} />
         </button>
@@ -85,23 +82,24 @@ export function StepControls({
           onClick={onPlayPause}
           disabled={atEnd && !isPlaying}
           title={isPlaying ? "Pause (Space)" : "Play (Space)"}
-          className="flex items-center gap-1.5 px-4 py-2 sm:px-3 sm:py-1.5 rounded-md text-xs font-semibold transition-all disabled:opacity-20"
+          className="flex items-center gap-1.5 px-3 py-2 sm:px-2.5 sm:py-1.5 font-mono transition-all disabled:opacity-20"
           style={{
-            background: isPlaying ? "rgba(255,255,255,0.07)" : "#14b8a6",
-            color: "#fff",
-            boxShadow: isPlaying ? "none" : "0 0 14px rgba(20,184,166,0.4)",
+            background: isPlaying ? "rgba(255,255,255,0.08)" : "#fff",
+            color: isPlaying ? "rgba(255,255,255,0.7)" : "#000",
+            fontWeight: 700,
+            fontSize: 12,
           }}
         >
-          {isPlaying ? <Pause size={13} fill="#fff" /> : <Play size={13} fill="#fff" />}
-          <span>{isPlaying ? "Pause" : "Play"}</span>
+          {isPlaying ? <Pause size={12} fill="currentColor" /> : <Play size={12} fill="currentColor" />}
+          <span>{isPlaying ? "PAUSE" : "PLAY"}</span>
         </button>
 
         <button
           onClick={onNext}
           disabled={atEnd}
           title="Next (→)"
-          className="p-2 sm:p-1.5 rounded-md transition-all disabled:opacity-20"
-          style={{ color: "rgba(255,255,255,0.5)" }}
+          className="p-2 sm:p-1.5 transition-all disabled:opacity-20"
+          style={{ color: "rgba(255,255,255,0.45)" }}
         >
           <ChevronRight size={18} />
         </button>

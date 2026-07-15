@@ -109,7 +109,7 @@ function isRateLimitError(err: unknown): boolean {
   return e?.status === 429;
 }
 
-// ── /api/analyze ────────────────────────────────────────────────────────────
+// ── /api/analyze ─────────────────────────────────────────────────────────────
 router.post("/analyze", async (req, res) => {
   const apiKey = process.env["GROQ_API_KEY"] ?? process.env["VITE_GROQ_API_KEY"];
   if (!apiKey) { res.status(500).json({ error: "GROQ_API_KEY is not configured on the server." }); return; }
@@ -210,9 +210,7 @@ router.post("/explain-step", async (req, res) => {
   if (!apiKey) { res.status(500).json({ error: "GROQ_API_KEY is not configured on the server." }); return; }
 
   const { stepDescription, pattern, mode } = req.body as {
-    stepDescription?: unknown;
-    pattern?: unknown;
-    mode?: unknown;
+    stepDescription?: unknown; pattern?: unknown; mode?: unknown;
   };
 
   if (!stepDescription || typeof stepDescription !== "string" || !stepDescription.trim()) {
@@ -243,15 +241,11 @@ router.post("/explain-step", async (req, res) => {
       model: "llama-3.1-8b-instant",
       messages: [
         { role: "system", content: systemPrompt },
-        {
-          role: "user",
-          content: `Pattern: ${safePattern}\nStep: ${stepDescription}\n\nRe-explain this step in a ${safeMode === "simpler" ? "simpler, beginner-friendly" : "more technical and precise"} way.`,
-        },
+        { role: "user", content: `Pattern: ${safePattern}\nStep: ${stepDescription}\n\nRe-explain this step in a ${safeMode === "simpler" ? "simpler, beginner-friendly" : "more technical and precise"} way.` },
       ],
       temperature: 0.35,
       max_tokens: 220,
     });
-
     const explanation = resp.choices[0]?.message?.content?.trim() ?? "";
     explainCache.set(key, { text: explanation, ts: Date.now() });
     req.log.info({ mode: safeMode }, "explain-step: success");
@@ -259,6 +253,121 @@ router.post("/explain-step", async (req, res) => {
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     req.log.error({ err }, "explain-step: failed");
+    if (isRateLimitError(err)) {
+      res.status(429).json({ error: "Rate limit reached. Try again later." });
+    } else {
+      res.status(502).json({ error: `AI error: ${detail}` });
+    }
+  }
+});
+
+// ── /api/step-chat ────────────────────────────────────────────────────────────
+router.post("/step-chat", async (req, res) => {
+  const apiKey = process.env["GROQ_API_KEY"] ?? process.env["VITE_GROQ_API_KEY"];
+  if (!apiKey) { res.status(500).json({ error: "GROQ_API_KEY is not configured." }); return; }
+
+  const { question, stepDescription, codeSnippet, variables, pattern } = req.body as {
+    question?: unknown; stepDescription?: unknown; codeSnippet?: unknown;
+    variables?: unknown; pattern?: unknown;
+  };
+
+  if (!question || typeof question !== "string" || !question.trim()) {
+    res.status(400).json({ error: "question is required." }); return;
+  }
+  if (!stepDescription || typeof stepDescription !== "string") {
+    res.status(400).json({ error: "stepDescription is required." }); return;
+  }
+
+  const safePattern = typeof pattern === "string" ? pattern : "unknown";
+  const safeSnippet = typeof codeSnippet === "string" ? codeSnippet : "";
+  const safeVars = Array.isArray(variables)
+    ? (variables as Array<{ name: string; value: unknown }>)
+        .map((v) => `${v.name} = ${JSON.stringify(v.value)}`)
+        .join(", ")
+    : "";
+
+  const systemPrompt = `You are a DSA tutor answering a question about a specific algorithm step. Be grounded in the exact context provided (pattern, code, variable state). Give a concise, direct answer in 2–4 sentences. Avoid generic textbook answers — address the specific state and code shown.`;
+
+  const userPrompt = `Algorithm pattern: ${safePattern}
+Current step: ${stepDescription}
+${safeSnippet ? `Code context:\n${safeSnippet}\n` : ""}${safeVars ? `Variable state: ${safeVars}\n` : ""}
+Question: ${question}`;
+
+  const client = new OpenAI({ apiKey, baseURL: "https://api.groq.com/openai/v1" });
+  try {
+    const resp = await client.chat.completions.create({
+      model: "llama-3.1-8b-instant",
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+      temperature: 0.3,
+      max_tokens: 280,
+    });
+    const answer = resp.choices[0]?.message?.content?.trim() ?? "";
+    req.log.info({ pattern: safePattern }, "step-chat: success");
+    res.json({ answer });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    req.log.error({ err }, "step-chat: failed");
+    if (isRateLimitError(err)) {
+      res.status(429).json({ error: "Rate limit reached. Try again later." });
+    } else {
+      res.status(502).json({ error: `AI error: ${detail}` });
+    }
+  }
+});
+
+// ── /api/extract-problem ──────────────────────────────────────────────────────
+router.post("/extract-problem", async (req, res) => {
+  const apiKey = process.env["GROQ_API_KEY"] ?? process.env["VITE_GROQ_API_KEY"];
+  if (!apiKey) { res.status(500).json({ error: "GROQ_API_KEY is not configured." }); return; }
+
+  const { url } = req.body as { url?: unknown };
+  if (!url || typeof url !== "string" || !url.trim()) {
+    res.status(400).json({ error: "url is required." }); return;
+  }
+
+  const cacheKeyStr = createHash("sha256").update(`extract:${url.trim().toLowerCase()}`).digest("hex");
+  const cached = explainCache.get(cacheKeyStr);
+  if (cached && Date.now() - cached.ts < EXPLAIN_TTL_MS) {
+    try {
+      const parsed = JSON.parse(cached.text) as { title?: string; fullText?: string };
+      res.json({ title: parsed.title ?? "", fullText: parsed.fullText ?? "", cached: true });
+      return;
+    } catch { /* fall through */ }
+  }
+
+  const systemPrompt = `You are a DSA problem database. Given a LeetCode, HackerRank, or Codeforces problem URL, recall the exact problem from your training data.
+
+Return ONLY valid JSON (no markdown, no code fences):
+{
+  "title": "Problem Title",
+  "fullText": "Problem Title\\n\\n<full problem statement with examples and constraints>"
+}
+
+Use the URL slug to identify the problem. Include: problem title, description, input/output format, examples, and constraints. If unsure of the exact problem, make your best attempt using the slug.`;
+
+  const client = new OpenAI({ apiKey, baseURL: "https://api.groq.com/openai/v1" });
+  try {
+    const resp = await client.chat.completions.create({
+      model: "llama-3.1-8b-instant",
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: `Extract problem from URL: ${url.trim()}` },
+      ],
+      response_format: { type: "json_object" },
+      temperature: 0.1,
+      max_tokens: 700,
+    });
+    const text = stripFences(resp.choices[0]?.message?.content ?? "{}");
+    const parsed = JSON.parse(text) as { title?: string; fullText?: string };
+    explainCache.set(cacheKeyStr, { text: JSON.stringify(parsed), ts: Date.now() });
+    req.log.info({ url: url.trim() }, "extract-problem: success");
+    res.json({ title: parsed.title ?? "", fullText: parsed.fullText ?? "" });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    req.log.error({ err }, "extract-problem: failed");
     if (isRateLimitError(err)) {
       res.status(429).json({ error: "Rate limit reached. Try again later." });
     } else {
