@@ -1,0 +1,56 @@
+You are a senior product engineer specializing in developer tools and 
+data-visualization UI. I'm building "DSATrace" — an AI-powered DSA algorithm 
+visualizer that takes a pasted problem, uses an LLM to classify its pattern, 
+and generates a step-by-step animated dry-run (data structure state, line-synced 
+code, and variable tracking) in Python/Java/C++.
+
+Fix and extend the current UI/UX as follows:
+
+1. BUG FIX — HEADER: The header content (logo + right-side stats: streak, XP, 
+   solved count) is currently clipped/overlapping at the top edge. Rebuild the 
+   header with proper vertical padding, clear spacing between stat items (icon 
+   + label + value as a clean group), and make sure nothing touches the 
+   viewport edge.
+
+2. COMPLEXITY DISPLAY: Always label Time and Space complexity explicitly 
+   everywhere they appear (top badges AND bottom panel) — never show two 
+   unlabeled O(...) badges next to each other.
+
+3. STEP NAVIGATION: Add a visible step progress indicator ("Step 3 of 14") 
+   with a scrubbable progress bar, not just a step-number badge. Increase the 
+   touch target size of prev/play/next/speed controls for mobile use.
+
+4. PROBLEM DISCOVERY: Replace the flat row of example pills with a searchable, 
+   filterable list — filters for Difficulty (Easy/Medium/Hard) and Pattern 
+   (Array, Graph, Tree, Stack, etc). Keep the color-dot + tag style already 
+   in use, just make it scale past 50+ problems.
+
+5. VISUALIZATION STATE: In grid/array/tree visualizations, add distinct color 
+   states for "unvisited," "currently visiting," "visited," and "target/result" 
+   cells or nodes, with a small legend. This is the core value of the product, 
+   so it needs to be immediately readable at a glance.
+
+6. LLM-POWERED ADDITIONS:
+   - Show a "Detected pattern: [X]" chip after analysis, before the run starts, 
+     so the user can confirm/correct the classification.
+   - Add an "Explain differently" button that re-prompts the LLM for a 
+     simpler or more technical explanation of the current step.
+   - Allow the user to edit the input (array/grid values) inline and re-run 
+     the visualization on the edited input.
+
+7. RETENTION FEATURES: Restore/expand "Recent Sessions" as a dashboard 
+   (bookmarked problems, progress streak, last N solved). Fix the streak/XP 
+   display in the header so it's actually legible and feels like a rewarding 
+   gamification element, not decorative clutter.
+
+8. RESPONSIVENESS: The current 3-column desktop layout (visualization | code | 
+   explanation) needs a clearly designed mobile version — likely collapsible 
+   panels or a tabbed view (Visualize / Code / Explain) rather than 
+   squeezing 3 columns down.
+
+Keep the existing dark theme, teal accent, and terminal/code-editor aesthetic — 
+that fits the DSA/developer audience well. Focus changes on hierarchy, state 
+clarity, and fixing the broken header, not a full visual overhaul.
+
+Stack: [insert your actual stack, e.g. React + Tailwind + Framer Motion]. 
+Give me production-ready component code, not just a description.

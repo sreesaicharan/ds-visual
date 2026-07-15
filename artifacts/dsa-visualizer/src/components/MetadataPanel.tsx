@@ -102,29 +102,33 @@ export function MetadataPanel({ result }: Props) {
           border: "1px solid rgba(249,115,22,0.2)",
         }}
       >
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
           <span className="text-base font-bold" style={{ color: "#fff" }}>
             {result.pattern}
           </span>
-          <div className="flex gap-1.5">
+          <div className="flex gap-1.5 flex-wrap">
+            {/* Explicitly labeled Time complexity */}
             <span
-              className="text-xs rounded px-2 py-0.5 font-mono"
+              className="text-xs rounded px-2 py-0.5 font-mono flex items-center gap-1"
               style={{
                 background: "rgba(16,185,129,0.12)",
                 color: "#34d399",
                 border: "1px solid rgba(16,185,129,0.2)",
               }}
             >
+              <span style={{ color: "rgba(255,255,255,0.35)", fontSize: 10 }}>Time</span>
               {result.complexity.time}
             </span>
+            {/* Explicitly labeled Space complexity */}
             <span
-              className="text-xs rounded px-2 py-0.5 font-mono"
+              className="text-xs rounded px-2 py-0.5 font-mono flex items-center gap-1"
               style={{
                 background: "rgba(56,189,248,0.12)",
                 color: "#38bdf8",
                 border: "1px solid rgba(56,189,248,0.2)",
               }}
             >
+              <span style={{ color: "rgba(255,255,255,0.35)", fontSize: 10 }}>Space</span>
               {result.complexity.space}
             </span>
           </div>
@@ -141,20 +145,26 @@ export function MetadataPanel({ result }: Props) {
       </Section>
 
       <Section icon={<Clock size={14} />} title="Complexity" accent="#38bdf8">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2 text-sm">
-            <span className="w-12 text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>
+        <div className="space-y-2">
+          <div className="flex items-center gap-3">
+            <span
+              className="w-14 text-xs font-semibold uppercase tracking-wider"
+              style={{ color: "rgba(255,255,255,0.3)" }}
+            >
               Time
             </span>
-            <code className="text-sm font-mono" style={{ color: "#34d399" }}>
+            <code className="text-sm font-mono font-bold" style={{ color: "#34d399" }}>
               {result.complexity.time}
             </code>
           </div>
-          <div className="flex items-center gap-2 text-sm">
-            <span className="w-12 text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>
+          <div className="flex items-center gap-3">
+            <span
+              className="w-14 text-xs font-semibold uppercase tracking-wider"
+              style={{ color: "rgba(255,255,255,0.3)" }}
+            >
               Space
             </span>
-            <code className="text-sm font-mono" style={{ color: "#38bdf8" }}>
+            <code className="text-sm font-mono font-bold" style={{ color: "#38bdf8" }}>
               {result.complexity.space}
             </code>
           </div>

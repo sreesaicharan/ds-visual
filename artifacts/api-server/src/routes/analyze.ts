@@ -4,20 +4,17 @@ import { createHash } from "crypto";
 
 const router = Router();
 
-// ── Model cascade: best quality first, higher-limit fallback on 429 ────────
-// llama-3.3-70b-versatile : 100K TPD  (free tier)
-// llama-3.1-8b-instant    : 500K TPD  (free tier) — 5× more headroom
 const MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"] as const;
 
-// ── In-memory response cache (survives until server restarts) ─────────────
-// Key = SHA-256 of normalised problem text. Saves tokens on repeated runs.
 interface CacheEntry {
   result: unknown;
   ts: number;
   model: string;
 }
-const CACHE_TTL_MS = 48 * 60 * 60 * 1000; // 48 h
+const CACHE_TTL_MS = 48 * 60 * 60 * 1000;
 const responseCache = new Map<string, CacheEntry>();
+const explainCache = new Map<string, { text: string; ts: number }>();
+const EXPLAIN_TTL_MS = 24 * 60 * 60 * 1000;
 
 function cacheKey(text: string): string {
   return createHash("sha256").update(text.trim().toLowerCase()).digest("hex");
@@ -26,15 +23,11 @@ function cacheKey(text: string): string {
 function getCached(text: string): CacheEntry | undefined {
   const entry = responseCache.get(cacheKey(text));
   if (!entry) return undefined;
-  if (Date.now() - entry.ts > CACHE_TTL_MS) {
-    responseCache.delete(cacheKey(text));
-    return undefined;
-  }
+  if (Date.now() - entry.ts > CACHE_TTL_MS) { responseCache.delete(cacheKey(text)); return undefined; }
   return entry;
 }
 
 function setCache(text: string, result: unknown, model: string): void {
-  // Cap cache size at 200 entries (evict oldest first)
   if (responseCache.size >= 200) {
     const oldest = [...responseCache.entries()].sort((a, b) => a[1].ts - b[1].ts)[0];
     if (oldest) responseCache.delete(oldest[0]);
@@ -42,7 +35,6 @@ function setCache(text: string, result: unknown, model: string): void {
   responseCache.set(cacheKey(text), { result, ts: Date.now(), model });
 }
 
-// ── System prompt ──────────────────────────────────────────────────────────
 const SYSTEM_PROMPT = `You are a DSA (Data Structures and Algorithms) expert. Analyze a programming problem and produce a structured dry-run of the algorithm.
 
 Respond with ONLY valid JSON matching this exact schema (no markdown, no code fences):
@@ -111,30 +103,22 @@ function stripFences(raw: string): string {
 function isRateLimitError(err: unknown): boolean {
   if (err instanceof Error) {
     const msg = err.message.toLowerCase();
-    if (msg.includes("429") || msg.includes("rate limit") || msg.includes("tpd") || msg.includes("token")) {
-      return true;
-    }
+    if (msg.includes("429") || msg.includes("rate limit") || msg.includes("tpd") || msg.includes("token")) return true;
   }
-  // OpenAI SDK wraps status codes
   const e = err as { status?: number };
   return e?.status === 429;
 }
 
-// ── Route ──────────────────────────────────────────────────────────────────
+// ── /api/analyze ────────────────────────────────────────────────────────────
 router.post("/analyze", async (req, res) => {
   const apiKey = process.env["GROQ_API_KEY"] ?? process.env["VITE_GROQ_API_KEY"];
-  if (!apiKey) {
-    res.status(500).json({ error: "GROQ_API_KEY is not configured on the server." });
-    return;
-  }
+  if (!apiKey) { res.status(500).json({ error: "GROQ_API_KEY is not configured on the server." }); return; }
 
   const { problemText } = req.body as { problemText?: unknown };
   if (!problemText || typeof problemText !== "string" || !problemText.trim()) {
-    res.status(400).json({ error: "problemText is required and must be a non-empty string." });
-    return;
+    res.status(400).json({ error: "problemText is required and must be a non-empty string." }); return;
   }
 
-  // ── Cache hit ────────────────────────────────────────────────────────────
   const cached = getCached(problemText);
   if (cached) {
     req.log.info({ model: cached.model }, "analyze: cache hit");
@@ -157,7 +141,6 @@ router.post("/analyze", async (req, res) => {
     return response.choices[0]?.message?.content ?? "";
   }
 
-  // ── Model cascade with 429 fallback ────────────────────────────────────
   async function callWithFallback(prompt: string): Promise<{ text: string; model: string }> {
     let lastErr: unknown;
     for (const model of MODELS) {
@@ -186,17 +169,13 @@ router.post("/analyze", async (req, res) => {
     req.log.error({ err }, "analyze: all models failed");
     const detail = err instanceof Error ? err.message : String(err);
     if (isRateLimitError(err)) {
-      res.status(429).json({
-        error:
-          "The service has hit its daily AI token limit. Please try again in a few hours, or come back tomorrow.",
-      });
+      res.status(429).json({ error: "The service has hit its daily AI token limit. Please try again in a few hours, or come back tomorrow." });
     } else {
       res.status(502).json({ error: `AI API error: ${detail}` });
     }
     return;
   }
 
-  // ── Parse JSON (with one retry on malformed output) ─────────────────────
   let parsed: unknown;
   try {
     parsed = JSON.parse(stripFences(rawText));
@@ -212,13 +191,10 @@ router.post("/analyze", async (req, res) => {
       res.status(502).json({ error: `AI API error on retry: ${detail}` });
       return;
     }
-
     try {
       parsed = JSON.parse(stripFences(retryText));
     } catch {
-      res.status(502).json({
-        error: "Could not parse the AI response as JSON after two attempts. Please try again.",
-      });
+      res.status(502).json({ error: "Could not parse the AI response as JSON after two attempts. Please try again." });
       return;
     }
   }
@@ -226,6 +202,69 @@ router.post("/analyze", async (req, res) => {
   setCache(problemText, parsed, usedModel);
   req.log.info({ model: usedModel }, "analyze: success");
   res.json({ result: parsed, cached: false, model: usedModel });
+});
+
+// ── /api/explain-step ────────────────────────────────────────────────────────
+router.post("/explain-step", async (req, res) => {
+  const apiKey = process.env["GROQ_API_KEY"] ?? process.env["VITE_GROQ_API_KEY"];
+  if (!apiKey) { res.status(500).json({ error: "GROQ_API_KEY is not configured on the server." }); return; }
+
+  const { stepDescription, pattern, mode } = req.body as {
+    stepDescription?: unknown;
+    pattern?: unknown;
+    mode?: unknown;
+  };
+
+  if (!stepDescription || typeof stepDescription !== "string" || !stepDescription.trim()) {
+    res.status(400).json({ error: "stepDescription is required." }); return;
+  }
+
+  const safeMode = mode === "technical" ? "technical" : "simpler";
+  const safePattern = typeof pattern === "string" ? pattern : "unknown";
+
+  const key = createHash("sha256")
+    .update(`explain:${safeMode}:${stepDescription.trim().toLowerCase()}`)
+    .digest("hex");
+
+  const cached = explainCache.get(key);
+  if (cached && Date.now() - cached.ts < EXPLAIN_TTL_MS) {
+    res.json({ explanation: cached.text }); return;
+  }
+
+  const systemPrompt =
+    safeMode === "simpler"
+      ? "You are a patient CS tutor explaining algorithms to a beginner. Re-explain the given step using simple everyday analogies and plain language. No jargon. 2–3 sentences max."
+      : "You are a senior software engineer. Re-explain the given algorithm step with precise technical detail — mention time/space trade-offs, pointer/index reasoning, and implementation nuance. 2–4 sentences.";
+
+  const client = new OpenAI({ apiKey, baseURL: "https://api.groq.com/openai/v1" });
+
+  try {
+    const resp = await client.chat.completions.create({
+      model: "llama-3.1-8b-instant",
+      messages: [
+        { role: "system", content: systemPrompt },
+        {
+          role: "user",
+          content: `Pattern: ${safePattern}\nStep: ${stepDescription}\n\nRe-explain this step in a ${safeMode === "simpler" ? "simpler, beginner-friendly" : "more technical and precise"} way.`,
+        },
+      ],
+      temperature: 0.35,
+      max_tokens: 220,
+    });
+
+    const explanation = resp.choices[0]?.message?.content?.trim() ?? "";
+    explainCache.set(key, { text: explanation, ts: Date.now() });
+    req.log.info({ mode: safeMode }, "explain-step: success");
+    res.json({ explanation });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    req.log.error({ err }, "explain-step: failed");
+    if (isRateLimitError(err)) {
+      res.status(429).json({ error: "Rate limit reached. Try again later." });
+    } else {
+      res.status(502).json({ error: `AI error: ${detail}` });
+    }
+  }
 });
 
 export default router;

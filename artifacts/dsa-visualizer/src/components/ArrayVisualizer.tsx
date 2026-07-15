@@ -18,21 +18,30 @@ export function ArrayVisualizer({ arrayState }: Props) {
   }
 
   return (
-    <div className="mb-6">
-      <div className="text-xs font-mono text-slate-400 mb-2 uppercase tracking-wider">
+    <div className="mb-2">
+      <div
+        className="text-xs font-mono mb-2 uppercase tracking-wider"
+        style={{ color: "#14b8a6" }}
+      >
         {name}
       </div>
-      <div className="flex flex-wrap gap-0">
+      <div className="flex flex-wrap gap-0 overflow-x-auto pb-1">
         {cells.map((cell, idx) => {
           const ptrs = pointersByIndex[idx] ?? [];
           const isHighlighted = cell.highlighted;
           const cellBg = isHighlighted
-            ? (cell.color ?? "#6366f1")
-            : "#1e293b";
+            ? (cell.color ?? "#14b8a6")
+            : "rgba(255,255,255,0.04)";
+          const borderColor = isHighlighted
+            ? (cell.color ?? "#14b8a6")
+            : "rgba(255,255,255,0.1)";
 
           return (
-            <div key={idx} className="flex flex-col items-center">
-              <div className="text-xs text-slate-500 font-mono mb-1 w-10 text-center">
+            <div key={idx} className="flex flex-col items-center flex-shrink-0">
+              <div
+                className="text-xs font-mono mb-1 w-10 text-center"
+                style={{ color: "rgba(255,255,255,0.2)", fontSize: 10 }}
+              >
                 {idx}
               </div>
               <motion.div
@@ -40,12 +49,15 @@ export function ArrayVisualizer({ arrayState }: Props) {
                 className="w-10 h-10 flex items-center justify-center font-mono text-sm font-bold border rounded"
                 style={{
                   backgroundColor: cellBg,
-                  borderColor: isHighlighted ? (cell.color ?? "#6366f1") : "#334155",
-                  color: isHighlighted ? "#fff" : "#e2e8f0",
-                  boxShadow: isHighlighted ? `0 0 12px ${cell.color ?? "#6366f1"}60` : "none",
+                  borderColor,
+                  color: isHighlighted ? "#fff" : "rgba(255,255,255,0.65)",
+                  boxShadow: isHighlighted
+                    ? `0 0 14px ${cell.color ?? "#14b8a6"}70`
+                    : "none",
+                  fontSize: 13,
                 }}
                 animate={{
-                  scale: isHighlighted ? 1.1 : 1,
+                  scale: isHighlighted ? 1.12 : 1,
                 }}
                 transition={{ type: "spring", stiffness: 400, damping: 25 }}
               >

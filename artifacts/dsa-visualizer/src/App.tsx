@@ -4,6 +4,7 @@ import type { AnalysisResult } from "@/lib/ai/types";
 import { AnalyzePage } from "@/pages/AnalyzePage";
 import { VisualizerPage } from "@/pages/VisualizerPage";
 import { useHistory } from "@/hooks/useHistory";
+import { computeStats } from "@/hooks/useStats";
 
 function NotFound() {
   return (
@@ -16,6 +17,7 @@ function NotFound() {
 function App() {
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const { history, addToHistory, removeFromHistory } = useHistory();
+  const stats = computeStats(history);
 
   return (
     <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
@@ -31,7 +33,10 @@ function App() {
             />
           )}
         />
-        <Route path="/visualize" component={() => <VisualizerPage result={result} />} />
+        <Route
+          path="/visualize"
+          component={() => <VisualizerPage result={result} stats={stats} />}
+        />
         <Route component={NotFound} />
       </Switch>
     </WouterRouter>

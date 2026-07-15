@@ -43,11 +43,12 @@ export function StepControls({
           <button
             key={s.ms}
             onClick={() => onSpeedChange(s.ms)}
-            className="px-2 py-1 rounded-md text-xs font-mono transition-all"
+            className="px-2 py-1.5 sm:py-1 rounded-md text-xs font-mono transition-all"
             style={{
               background: speedMs === s.ms ? "rgba(20,184,166,0.2)" : "transparent",
               color: speedMs === s.ms ? "#5eead4" : "rgba(255,255,255,0.25)",
               fontWeight: speedMs === s.ms ? 600 : 400,
+              minWidth: 36,
             }}
           >
             {s.label}
@@ -64,7 +65,7 @@ export function StepControls({
           onClick={onReset}
           disabled={atStart}
           title="Reset (R)"
-          className="p-1.5 rounded-md transition-all disabled:opacity-20"
+          className="p-2 sm:p-1.5 rounded-md transition-all disabled:opacity-20"
           style={{ color: "rgba(255,255,255,0.4)" }}
         >
           <RotateCcw size={13} />
@@ -74,24 +75,24 @@ export function StepControls({
           onClick={onPrev}
           disabled={atStart}
           title="Prev (←)"
-          className="p-1.5 rounded-md transition-all disabled:opacity-20"
+          className="p-2 sm:p-1.5 rounded-md transition-all disabled:opacity-20"
           style={{ color: "rgba(255,255,255,0.5)" }}
         >
-          <ChevronLeft size={16} />
+          <ChevronLeft size={18} />
         </button>
 
         <button
           onClick={onPlayPause}
           disabled={atEnd && !isPlaying}
           title={isPlaying ? "Pause (Space)" : "Play (Space)"}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all disabled:opacity-20"
+          className="flex items-center gap-1.5 px-4 py-2 sm:px-3 sm:py-1.5 rounded-md text-xs font-semibold transition-all disabled:opacity-20"
           style={{
             background: isPlaying ? "rgba(255,255,255,0.07)" : "#14b8a6",
             color: "#fff",
             boxShadow: isPlaying ? "none" : "0 0 14px rgba(20,184,166,0.4)",
           }}
         >
-          {isPlaying ? <Pause size={12} fill="#fff" /> : <Play size={12} fill="#fff" />}
+          {isPlaying ? <Pause size={13} fill="#fff" /> : <Play size={13} fill="#fff" />}
           <span>{isPlaying ? "Pause" : "Play"}</span>
         </button>
 
@@ -99,10 +100,10 @@ export function StepControls({
           onClick={onNext}
           disabled={atEnd}
           title="Next (→)"
-          className="p-1.5 rounded-md transition-all disabled:opacity-20"
+          className="p-2 sm:p-1.5 rounded-md transition-all disabled:opacity-20"
           style={{ color: "rgba(255,255,255,0.5)" }}
         >
-          <ChevronRight size={16} />
+          <ChevronRight size={18} />
         </button>
       </div>
     </div>
