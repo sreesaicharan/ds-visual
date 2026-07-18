@@ -1,4 +1,5 @@
 import type { Variable } from "@/lib/ai/types";
+const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
 export async function chatAboutStep(
   question: string,
@@ -9,7 +10,7 @@ export async function chatAboutStep(
 ): Promise<string> {
   let response: Response;
   try {
-    response = await fetch("/api/step-chat", {
+    response = await fetch(`${API_BASE_URL}/api/step-chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question, stepDescription, codeSnippet, variables, pattern }),

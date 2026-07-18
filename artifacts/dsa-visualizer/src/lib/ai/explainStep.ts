@@ -1,4 +1,5 @@
 export type ExplainMode = "simpler" | "technical";
+const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
 export async function explainStep(
   stepDescription: string,
@@ -7,7 +8,7 @@ export async function explainStep(
 ): Promise<string> {
   let response: Response;
   try {
-    response = await fetch("/api/explain-step", {
+    response = await fetch(`${API_BASE_URL}/api/explain-step`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ stepDescription, pattern, mode }),

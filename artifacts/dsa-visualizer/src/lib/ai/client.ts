@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AnalysisError, type AnalysisResult } from "./types";
+const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
 // ── Helpers that accept ANY value and never throw ──────────────────────────
 const anyStr = z.any().transform((v) => (v == null ? "" : String(v)));
@@ -205,7 +206,7 @@ const analysisResultSchema = z.object({
 export async function analyzeProblem(problemText: string): Promise<AnalysisResult> {
   let response: Response;
   try {
-    response = await fetch("/api/analyze", {
+    response = await fetch(`${API_BASE_URL}/api/analyze`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ problemText }),
