@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import type { Variable } from "@/lib/ai/types";
 
@@ -5,51 +6,73 @@ interface Props {
   variables: Variable[];
 }
 
+interface Flash {
+  from: string;
+  to: string;
+}
+
+function formatValue(v: Variable["value"]): string {
+  return v === null ? "None" : String(v);
+}
+
 export function VariablesPanel({ variables }: Props) {
+  // Component-local memory of the last rendered values — used to derive the
+  // `old → new` hint. No store/schema changes.
+  const prevRef = useRef<Map<string, string>>(new Map());
+  const [flashes, setFlashes] = useState<Record<string, Flash>>({});
+
+  useEffect(() => {
+    const changed: Record<string, Flash> = {};
+    for (const v of variables) {
+      const val = formatValue(v.value);
+      const prev = prevRef.current.get(v.name);
+      if (prev !== undefined && prev !== val) changed[v.name] = { from: prev, to: val };
+      prevRef.current.set(v.name, val);
+    }
+    if (Object.keys(changed).length === 0) return;
+    setFlashes(changed);
+    const t = window.setTimeout(() => setFlashes({}), 1600);
+    return () => window.clearTimeout(t);
+  }, [variables]);
+
   if (variables.length === 0) return null;
 
   return (
-    <div className="border p-3" style={{ background: "rgba(255,255,255,0.02)", borderColor: "rgba(255,255,255,0.08)" }}>
-      <div className="font-mono text-xs uppercase tracking-widest mb-2" style={{ color: "rgba(255,255,255,0.25)" }}>
-        $ vars
-      </div>
-      <div className="flex flex-wrap gap-1.5">
-        <AnimatePresence>
-          {variables.map((v) => (
+    <div className="flex flex-wrap gap-1.5">
+      <AnimatePresence initial={false}>
+        {variables.map((v) => {
+          const flash = flashes[v.name];
+          const value = formatValue(v.value);
+          return (
             <motion.div
               key={v.name}
               layout
-              initial={{ opacity: 0, scale: 0.9 }}
+              initial={{ opacity: 0, scale: 0.92 }}
               animate={{
                 opacity: 1,
-                scale: 1,
-                backgroundColor: v.changed ? "rgba(255,255,255,0.92)" : "transparent",
-                borderColor: v.changed ? "#fff" : "rgba(255,255,255,0.12)",
+                scale: flash ? [1, 1.07, 1] : 1,
+                backgroundColor: flash ? "rgba(182,255,59,0.14)" : "#17171b",
+                borderColor: flash ? "#b6ff3b" : "rgba(255,255,255,0.08)",
               }}
-              exit={{ opacity: 0, scale: 0.9 }}
-              transition={{ type: "spring", stiffness: 400, damping: 30 }}
-              className="border px-2 py-1 font-mono text-xs flex items-center gap-1.5"
-              style={{ borderRadius: 1 }}
+              exit={{ opacity: 0, scale: 0.92 }}
+              transition={{ duration: 0.25, ease: "easeOut" }}
+              className="border px-2 py-1 font-mono text-xs flex items-center gap-1.5 rounded-lg"
             >
-              <span style={{ color: v.changed ? "rgba(0,0,0,0.5)" : "rgba(255,255,255,0.3)" }}>{v.name}</span>
-              <span style={{ color: v.changed ? "rgba(0,0,0,0.4)" : "rgba(255,255,255,0.2)" }}>=</span>
-              <span className="font-bold" style={{ color: v.changed ? "#000" : "rgba(255,255,255,0.85)" }}>
-                {v.value === null ? "None" : String(v.value)}
-              </span>
-              {v.changed && (
-                <motion.span
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  className="text-black font-bold"
-                  style={{ fontSize: 10 }}
-                >
-                  *
-                </motion.span>
+              <span style={{ color: "var(--dim)" }}>{v.name}</span>
+              <span style={{ color: "var(--line-strong)" }}>=</span>
+              {flash ? (
+                <span className="flex items-center gap-1">
+                  <span style={{ color: "var(--dim)", textDecoration: "line-through" }}>{flash.from}</span>
+                  <span style={{ color: "var(--acid)" }}>→</span>
+                  <span className="font-bold" style={{ color: "var(--acid)" }}>{flash.to}</span>
+                </span>
+              ) : (
+                <span className="font-bold" style={{ color: "var(--fg)" }}>{value}</span>
               )}
             </motion.div>
-          ))}
-        </AnimatePresence>
-      </div>
+          );
+        })}
+      </AnimatePresence>
     </div>
   );
 }

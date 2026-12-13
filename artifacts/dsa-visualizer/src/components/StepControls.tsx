@@ -1,4 +1,5 @@
-import { ChevronLeft, ChevronRight, Play, Pause, RotateCcw } from "lucide-react";
+import { motion } from "framer-motion";
+import { ChevronLeft, ChevronRight, Play, Pause, RotateCcw, Star } from "lucide-react";
 
 const SPEEDS = [
   { label: "0.5×", ms: 2800 },
@@ -11,42 +12,190 @@ interface Props {
   totalSteps: number;
   isPlaying: boolean;
   speedMs: number;
+  bookmarks: Set<number>;
+  steps: Array<{ description: string }>;
   onPrev: () => void;
   onNext: () => void;
   onPlayPause: () => void;
   onReset: () => void;
   onSpeedChange: (ms: number) => void;
+  onJump: (i: number) => void;
+  onToggleBookmark: (i: number) => void;
 }
 
+/**
+ * Pinned bottom bar: transport · scrubbable slider with bookmark markers ·
+ * step counter · speed selector · bookmark toggle.
+ */
 export function StepControls({
   currentStep,
   totalSteps,
   isPlaying,
   speedMs,
+  bookmarks,
+  steps,
   onPrev,
   onNext,
   onPlayPause,
   onReset,
   onSpeedChange,
+  onJump,
+  onToggleBookmark,
 }: Props) {
   const atStart = currentStep === 0;
   const atEnd = currentStep === totalSteps - 1;
+  const bookmarked = bookmarks.has(currentStep);
+  const pct = totalSteps > 1 ? (currentStep / (totalSteps - 1)) * 100 : 0;
 
   return (
-    <div className="flex items-center gap-2">
-      {/* Speed */}
-      <div className="flex items-center border" style={{ borderColor: "rgba(255,255,255,0.1)" }}>
+    <footer
+      className="flex-shrink-0 border-t border-line px-2.5 sm:px-4 py-2 flex items-center gap-2 sm:gap-3 flex-wrap"
+      style={{ background: "var(--surface)" }}
+    >
+      {/* ── Transport ─────────────────────────────────── */}
+      <div className="flex items-center border border-line rounded-lg overflow-hidden flex-shrink-0">
+        <button
+          onClick={onReset}
+          disabled={atStart}
+          title="Reset (R)"
+          className="p-2 transition-colors hover:bg-elevated disabled:opacity-25"
+          style={{ color: "var(--dim)" }}
+        >
+          <RotateCcw size={13} />
+        </button>
+
+        <button
+          onClick={onPrev}
+          disabled={atStart}
+          title="Prev (←)"
+          className="p-2 transition-colors hover:bg-elevated disabled:opacity-25"
+          style={{ color: "var(--fg)" }}
+        >
+          <ChevronLeft size={16} />
+        </button>
+
+        <button
+          onClick={onPlayPause}
+          disabled={atEnd && !isPlaying}
+          title={isPlaying ? "Pause (Space)" : "Play (Space)"}
+          className="flex items-center gap-1.5 px-3 py-1.5 font-mono text-xs font-bold transition-all bg-acid text-ink disabled:opacity-30 hover:brightness-110"
+        >
+          {isPlaying ? <Pause size={12} fill="currentColor" /> : <Play size={12} fill="currentColor" />}
+          <span className="hidden sm:inline">{isPlaying ? "PAUSE" : "PLAY"}</span>
+        </button>
+
+        <button
+          onClick={onNext}
+          disabled={atEnd}
+          title="Next (→)"
+          className="p-2 transition-colors hover:bg-elevated disabled:opacity-25"
+          style={{ color: "var(--fg)" }}
+        >
+          <ChevronRight size={16} />
+        </button>
+      </div>
+
+      {/* ── Scrub slider with bookmark markers ────────── */}
+      <div
+        className="relative order-last sm:order-none w-full sm:w-auto sm:flex-1 basis-full sm:basis-auto min-w-0"
+        style={{ height: 26 }}
+      >
+        <div
+          className="absolute inset-0 flex items-center cursor-pointer"
+          style={{ paddingTop: 5, paddingBottom: 5 }}
+          onClick={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            onJump(Math.round(ratio * (totalSteps - 1)));
+          }}
+        >
+          <div className="w-full relative" style={{ height: 2, background: "var(--line)" }}>
+            <motion.div
+              className="absolute left-0 top-0 bottom-0"
+              style={{ background: "var(--acid)" }}
+              animate={{ width: `${pct}%` }}
+              transition={{ duration: 0.12 }}
+            />
+          </div>
+        </div>
+
+        {/* Tick dots + bookmark stars + hover tooltips */}
+        <div className="absolute inset-x-0 flex items-center pointer-events-none" style={{ height: 26 }}>
+          {Array.from({ length: totalSteps }).map((_, i) => {
+            const left = totalSteps > 1 ? (i / (totalSteps - 1)) * 100 : 0;
+            const isActive = i === currentStep;
+            const isPast = i < currentStep;
+            const isBookmarked = bookmarks.has(i);
+
+            return (
+              <div
+                key={i}
+                className="absolute group pointer-events-auto"
+                style={{ left: `${left}%`, transform: "translateX(-50%)" }}
+              >
+                <button
+                  onClick={(e) => { e.stopPropagation(); onJump(i); }}
+                  style={{ width: 20, height: 26, display: "flex", alignItems: "center", justifyContent: "center" }}
+                  title={steps[i]?.description ?? `Step ${i + 1}`}
+                >
+                  <motion.div
+                    animate={{
+                      width: isActive ? 8 : isPast ? 5 : 4,
+                      height: isActive ? 8 : isPast ? 5 : 4,
+                      backgroundColor: isActive ? "#b6ff3b" : isPast ? "#8a8a93" : "rgba(255,255,255,0.16)",
+                    }}
+                    transition={{ duration: 0.15 }}
+                    style={{ borderRadius: 99 }}
+                  />
+                  {isBookmarked && (
+                    <span
+                      className="absolute -top-0.5 font-mono font-bold"
+                      style={{ color: "var(--mark)", fontSize: 8 }}
+                    >
+                      ★
+                    </span>
+                  )}
+                </button>
+
+                <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+                  <div
+                    className="px-2 py-1 font-mono text-xs max-w-48 truncate rounded-lg border"
+                    style={{
+                      background: "var(--elevated)",
+                      borderColor: "var(--line-strong)",
+                      color: "var(--fg)",
+                    }}
+                  >
+                    <span className="font-bold" style={{ color: "var(--acid)" }}>
+                      [{String(i + 1).padStart(2, "0")}]
+                    </span>{" "}
+                    {steps[i]?.description?.slice(0, 38) ?? ""}
+                    {(steps[i]?.description?.length ?? 0) > 38 ? "…" : ""}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* ── Step counter ──────────────────────────────── */}
+      <span className="font-mono text-xs flex-shrink-0 tabular-nums" style={{ color: "var(--dim)" }}>
+        <span className="font-bold" style={{ color: "var(--fg)" }}>{currentStep + 1}</span>
+        /{totalSteps}
+      </span>
+
+      {/* ── Speed ─────────────────────────────────────── */}
+      <div className="flex items-center border border-line rounded-lg overflow-hidden flex-shrink-0">
         {SPEEDS.map((s) => (
           <button
             key={s.ms}
             onClick={() => onSpeedChange(s.ms)}
-            className="px-2 py-1.5 sm:py-1 font-mono transition-all"
+            className="px-2 py-1.5 sm:py-1 font-mono text-[11px] transition-colors border-r border-line last:border-r-0"
             style={{
-              background: speedMs === s.ms ? "#fff" : "transparent",
-              color: speedMs === s.ms ? "#000" : "rgba(255,255,255,0.3)",
+              background: speedMs === s.ms ? "var(--elevated)" : "transparent",
+              color: speedMs === s.ms ? "var(--fg)" : "var(--dim)",
               fontWeight: speedMs === s.ms ? 700 : 400,
-              fontSize: 11,
-              minWidth: 36,
             }}
           >
             {s.label}
@@ -54,56 +203,16 @@ export function StepControls({
         ))}
       </div>
 
-      {/* Nav */}
-      <div className="flex items-center border" style={{ borderColor: "rgba(255,255,255,0.1)" }}>
-        <button
-          onClick={onReset}
-          disabled={atStart}
-          title="Reset (R)"
-          className="p-2 sm:p-1.5 transition-all disabled:opacity-20"
-          style={{ color: "rgba(255,255,255,0.35)" }}
-        >
-          <RotateCcw size={13} />
-        </button>
-
-        <div style={{ width: 1, height: 20, background: "rgba(255,255,255,0.08)" }} />
-
-        <button
-          onClick={onPrev}
-          disabled={atStart}
-          title="Prev (←)"
-          className="p-2 sm:p-1.5 transition-all disabled:opacity-20"
-          style={{ color: "rgba(255,255,255,0.45)" }}
-        >
-          <ChevronLeft size={18} />
-        </button>
-
-        <button
-          onClick={onPlayPause}
-          disabled={atEnd && !isPlaying}
-          title={isPlaying ? "Pause (Space)" : "Play (Space)"}
-          className="flex items-center gap-1.5 px-3 py-2 sm:px-2.5 sm:py-1.5 font-mono transition-all disabled:opacity-20"
-          style={{
-            background: isPlaying ? "rgba(255,255,255,0.08)" : "#fff",
-            color: isPlaying ? "rgba(255,255,255,0.7)" : "#000",
-            fontWeight: 700,
-            fontSize: 12,
-          }}
-        >
-          {isPlaying ? <Pause size={12} fill="currentColor" /> : <Play size={12} fill="currentColor" />}
-          <span>{isPlaying ? "PAUSE" : "PLAY"}</span>
-        </button>
-
-        <button
-          onClick={onNext}
-          disabled={atEnd}
-          title="Next (→)"
-          className="p-2 sm:p-1.5 transition-all disabled:opacity-20"
-          style={{ color: "rgba(255,255,255,0.45)" }}
-        >
-          <ChevronRight size={18} />
-        </button>
-      </div>
-    </div>
+      {/* ── Bookmark ──────────────────────────────────── */}
+      <button
+        onClick={() => onToggleBookmark(currentStep)}
+        title="Bookmark step (B)"
+        className={`p-2 rounded-lg border transition-colors flex-shrink-0 ${
+          bookmarked ? "bg-mark/10 border-mark text-mark" : "border-line text-dim hover:text-fg"
+        }`}
+      >
+        <Star size={14} fill={bookmarked ? "currentColor" : "none"} />
+      </button>
+    </footer>
   );
 }

@@ -17,20 +17,47 @@ interface Props {
   highlightEnd: number;
   variables: Variable[];
   stepNumber: number;
+  /** Render inside a side-panel tab: always open, static header bar. */
+  embedded?: boolean;
+  /** Whether its tab is visible — used to focus the input when opened. */
+  active?: boolean;
 }
 
-export function StepChat({ pattern, stepDescription, codeLines, highlightStart, highlightEnd, variables, stepNumber }: Props) {
+export function StepChat({
+  pattern,
+  stepDescription,
+  codeLines,
+  highlightStart,
+  highlightEnd,
+  variables,
+  stepNumber,
+  embedded = false,
+  active = false,
+}: Props) {
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const open = embedded || internalOpen;
+  const setOpen = (v: boolean) => {
+    if (embedded) return;
+    setInternalOpen(v);
+  };
 
   useEffect(() => {
     setInput("");
     setError(null);
   }, [stepNumber]);
+
+  // When the chat tab opens, put the caret in the input.
+  useEffect(() => {
+    if (!embedded || !active) return;
+    const t = window.setTimeout(() => inputRef.current?.focus(), 60);
+    return () => window.clearTimeout(t);
+  }, [embedded, active]);
 
   async function ask() {
     if (!input.trim() || loading) return;
@@ -53,27 +80,43 @@ export function StepChat({ pattern, stepDescription, codeLines, highlightStart, 
     }
   }
 
-  return (
-    <div className="border" style={{ background: "#000", borderColor: "rgba(255,255,255,0.1)" }}>
-      <button
-        onClick={() => {
-          setOpen((v) => !v);
-          if (!open) setTimeout(() => inputRef.current?.focus(), 80);
-        }}
-        className="w-full px-3 py-2 flex items-center gap-2 font-mono transition-colors"
-        style={{
-          borderBottom: open ? "1px solid rgba(255,255,255,0.07)" : "none",
-          color: "rgba(255,255,255,0.3)",
-        }}
-      >
-        <span className="text-xs">$</span>
-        <span className="text-xs">
-          ask about step <span style={{ color: "rgba(255,255,255,0.55)" }}>[{String(stepNumber).padStart(2, "0")}]</span>
+  const headerContent = (
+    <>
+      <span className="text-xs" style={{ color: "var(--acid)" }}>$</span>
+      <span className="text-xs" style={{ color: "var(--dim)" }}>
+        ask about step{" "}
+        <span className="font-bold" style={{ color: "var(--fg)" }}>
+          [{String(stepNumber).padStart(2, "0")}]
         </span>
-        <span className="ml-auto text-xs font-bold" style={{ color: "rgba(255,255,255,0.2)" }}>
+      </span>
+      {!embedded && (
+        <span className="ml-auto text-xs font-bold" style={{ color: "var(--dim)" }}>
           {open ? "−" : "+"}
         </span>
-      </button>
+      )}
+    </>
+  );
+
+  return (
+    <div className="panel overflow-hidden">
+      {embedded ? (
+        <div className="w-full px-3 py-2 flex items-center gap-2 font-mono border-b border-line">
+          {headerContent}
+        </div>
+      ) : (
+        <button
+          onClick={() => {
+            setOpen(!open);
+            if (!open) setTimeout(() => inputRef.current?.focus(), 80);
+          }}
+          className="w-full px-3 py-2 flex items-center gap-2 font-mono transition-colors hover:bg-elevated"
+          style={{
+            borderBottom: open ? "1px solid var(--line)" : "none",
+          }}
+        >
+          {headerContent}
+        </button>
+      )}
 
       <AnimatePresence initial={false}>
         {open && (
@@ -85,17 +128,16 @@ export function StepChat({ pattern, stepDescription, codeLines, highlightStart, 
           >
             {/* Message history */}
             {messages.length > 0 && (
-              <div
-                className="px-3 py-2 space-y-3"
-                style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}
-              >
+              <div className="px-3 py-2 space-y-3 border-b border-line">
                 {messages.map((m, i) => (
                   <div key={i}>
-                    <p className="font-mono text-xs mb-1" style={{ color: "rgba(255,255,255,0.3)" }}>
-                      <span style={{ color: "rgba(255,255,255,0.18)" }}>[{String(m.stepNum).padStart(2, "0")}]</span>
+                    <p className="font-mono text-xs mb-1" style={{ color: "var(--dim)" }}>
+                      <span style={{ color: "var(--line-strong)" }}>
+                        [{String(m.stepNum).padStart(2, "0")}]
+                      </span>
                       {" "}› {m.q}
                     </p>
-                    <p className="font-mono text-xs leading-relaxed" style={{ color: "rgba(255,255,255,0.65)" }}>
+                    <p className="font-mono text-xs leading-relaxed" style={{ color: "var(--fg)" }}>
                       {m.a}
                     </p>
                   </div>
@@ -106,13 +148,10 @@ export function StepChat({ pattern, stepDescription, codeLines, highlightStart, 
             {/* Loading indicator */}
             {loading && (
               <div
-                className="px-3 py-2 flex items-center gap-2 font-mono text-xs"
-                style={{
-                  borderBottom: "1px solid rgba(255,255,255,0.06)",
-                  color: "rgba(255,255,255,0.25)",
-                }}
+                className="px-3 py-2 flex items-center gap-2 font-mono text-xs border-b border-line"
+                style={{ color: "var(--dim)" }}
               >
-                <span className="inline-block w-1.5 h-3 animate-pulse" style={{ background: "rgba(255,255,255,0.5)" }} />
+                <span className="inline-block w-1.5 h-3 animate-pulse" style={{ background: "var(--acid)" }} />
                 processing...
               </div>
             )}
@@ -120,11 +159,8 @@ export function StepChat({ pattern, stepDescription, codeLines, highlightStart, 
             {/* Error */}
             {error && (
               <div
-                className="px-3 py-2 font-mono text-xs"
-                style={{
-                  borderBottom: "1px solid rgba(255,255,255,0.06)",
-                  color: "rgba(255,100,100,0.8)",
-                }}
+                className="px-3 py-2 font-mono text-xs border-b border-line"
+                style={{ color: "var(--bad)" }}
               >
                 ! {error}
               </div>
@@ -132,7 +168,7 @@ export function StepChat({ pattern, stepDescription, codeLines, highlightStart, 
 
             {/* Input */}
             <div className="flex items-center px-3 py-2">
-              <span className="font-mono text-xs mr-2" style={{ color: "rgba(255,255,255,0.25)" }}>›</span>
+              <span className="font-mono text-xs mr-2" style={{ color: "var(--acid)" }}>›</span>
               <input
                 ref={inputRef}
                 type="text"
@@ -141,18 +177,17 @@ export function StepChat({ pattern, stepDescription, codeLines, highlightStart, 
                 onKeyDown={(e) => e.key === "Enter" && ask()}
                 placeholder="why does this happen here?  explain the loop condition..."
                 disabled={loading}
-                className="flex-1 bg-transparent font-mono text-xs outline-none"
+                className="flex-1 bg-transparent font-mono text-xs outline-none placeholder:text-dim/70"
                 style={{
-                  color: "rgba(255,255,255,0.75)",
-                  caretColor: "#fff",
+                  color: "var(--fg)",
+                  caretColor: "var(--acid)",
                 }}
               />
-              <style>{`input::placeholder { color: rgba(255,255,255,0.18); font-family: inherit; }`}</style>
               {!loading && input.trim() && (
                 <button
                   onClick={ask}
                   className="ml-2 font-mono text-xs transition-colors"
-                  style={{ color: "rgba(255,255,255,0.3)" }}
+                  style={{ color: "var(--acid)" }}
                 >
                   ↵
                 </button>

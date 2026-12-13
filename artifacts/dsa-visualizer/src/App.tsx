@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Switch, Route, Router as WouterRouter } from "wouter";
+import { Toaster } from "sonner";
 import type { AnalysisResult } from "@/lib/ai/types";
 import { AnalyzePage } from "@/pages/AnalyzePage";
 import { VisualizerPage } from "@/pages/VisualizerPage";
@@ -8,8 +9,13 @@ import { computeStats } from "@/hooks/useStats";
 
 function NotFound() {
   return (
-    <div className="min-h-screen flex items-center justify-center" style={{ background: "#0a0e17", color: "rgba(255,255,255,0.3)" }}>
-      Page not found
+    <div className="min-h-screen flex items-center justify-center dot-grid" style={{ background: "var(--ink)", color: "var(--dim)" }}>
+      <div className="text-center">
+        <p className="font-mono text-sm">404 — page not found</p>
+        <a href="/" className="font-mono text-xs mt-2 inline-block" style={{ color: "var(--acid)" }}>
+          ← back to analyze
+        </a>
+      </div>
     </div>
   );
 }
@@ -39,6 +45,21 @@ function App() {
         />
         <Route component={NotFound} />
       </Switch>
+
+      <Toaster
+        theme="dark"
+        position="bottom-right"
+        toastOptions={{
+          style: {
+            background: "var(--surface)",
+            border: "1px solid var(--line-strong)",
+            borderRadius: 10,
+            color: "var(--fg)",
+            fontFamily: "var(--app-font-mono)",
+            fontSize: 12,
+          },
+        }}
+      />
     </WouterRouter>
   );
 }

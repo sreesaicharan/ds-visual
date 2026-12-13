@@ -25,23 +25,41 @@
   --font-sans: var(--app-font-sans);
   --font-mono: var(--app-font-mono);
 
-  --radius-sm: 2px;
-  --radius-md: 2px;
-  --radius-lg: 2px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+}
+
+/* ── Design tokens ─────────────────────────────────────────
+   Semantic palette shared by Tailwind utilities (bg-acid,
+   text-dim, border-line …) and inline styles (var(--acid)). */
+@theme {
+  --color-ink: #0a0a0b;
+  --color-surface: #111114;
+  --color-elevated: #17171b;
+  --color-line: rgba(255, 255, 255, 0.08);
+  --color-line-strong: rgba(255, 255, 255, 0.16);
+  --color-fg: #ededef;
+  --color-dim: #8a8a93;
+  --color-acid: #b6ff3b;
+  --color-signal: #fbbf24;
+  --color-ok: #34d399;
+  --color-bad: #f87171;
+  --color-mark: #a78bfa;
 }
 
 :root {
-  --background: 0 0% 0%;
-  --foreground: 0 0% 100%;
-  --border: 0 0% 18%;
+  --background: 240 5% 4%;
+  --foreground: 0 0% 93%;
+  --border: 0 0% 100% / 0.09;
   --input: 0 0% 10%;
-  --ring: 0 0% 100%;
-  --primary: 0 0% 100%;
-  --primary-foreground: 0 0% 0%;
+  --ring: 182 100% 55%;
+  --primary: 182 100% 55%;
+  --primary-foreground: 0 0% 4%;
   --secondary: 0 0% 6%;
   --secondary-foreground: 0 0% 80%;
   --muted: 0 0% 5%;
-  --muted-foreground: 0 0% 38%;
+  --muted-foreground: 0 0% 54%;
   --accent: 0 0% 8%;
   --accent-foreground: 0 0% 90%;
   --destructive: 0 72% 51%;
@@ -50,9 +68,23 @@
   --card-foreground: 0 0% 90%;
   --popover: 0 0% 4%;
   --popover-foreground: 0 0% 90%;
-  --app-font-sans: 'JetBrains Mono', 'Fira Code', Menlo, monospace;
-  --app-font-mono: 'JetBrains Mono', 'Fira Code', Menlo, monospace;
+  --app-font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --app-font-mono: "JetBrains Mono", "Fira Code", Menlo, monospace;
   --radius: 0.125rem;
+
+  /* Semantic hex aliases for inline styles */
+  --ink: #0a0a0b;
+  --surface: #111114;
+  --elevated: #17171b;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --fg: #ededef;
+  --dim: #8a8a93;
+  --acid: #b6ff3b;
+  --signal: #fbbf24;
+  --ok: #34d399;
+  --bad: #f87171;
+  --mark: #a78bfa;
 }
 
 @layer base {
@@ -63,22 +95,59 @@
 
   body {
     @apply bg-background text-foreground antialiased;
-    font-family: 'JetBrains Mono', 'Fira Code', Menlo, monospace;
-    font-feature-settings: "cv11", "ss01";
+    font-family: var(--app-font-sans);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+
+  /* Keyboard focus is always visible, in the accent color */
+  :focus-visible {
+    outline: 2px solid var(--acid);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--acid);
+    color: #000;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
   }
 
   /* Minimal scrollbar */
-  ::-webkit-scrollbar { width: 2px; height: 2px; }
+  ::-webkit-scrollbar { width: 3px; height: 3px; }
   ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 0; }
-  ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.25); }
-  * { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.1) transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.14); border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.3); }
+  * { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.14) transparent; }
 }
 
-/* ── Dot-grid background ─── */
+/* ── Dot-grid background + accent glow ──────────────────── */
 .dot-grid {
-  background-image: radial-gradient(circle, rgba(255,255,255,0.04) 1px, transparent 1px);
-  background-size: 24px 24px;
+  background-image:
+    radial-gradient(1000px 480px at 50% -140px, rgba(182, 255, 59, 0.08), transparent 62%),
+    radial-gradient(760px 520px at 88% 112%, rgba(167, 139, 250, 0.05), transparent 70%),
+    radial-gradient(circle, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: auto, auto, 8px 8px;
+  background-attachment: fixed, fixed, scroll;
+}
+
+/* ── Horizontal scrollers: keep wheel/touch scroll, hide the bar ── */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* ── Surface panel (card, hairline border, 10px radius) ── */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
 }
 
 /* ── Grain texture ─── */
@@ -95,7 +164,8 @@
 
 /* ── Terminal focus ring ─── */
 .term-focus:focus-within {
-  box-shadow: 0 0 0 1px rgba(255,255,255,0.25);
+  box-shadow: 0 0 0 1px rgba(182, 255, 59, 0.4), 0 0 28px rgba(182, 255, 59, 0.07);
+  border-color: rgba(182, 255, 59, 0.45) !important;
 }
 
 /* ── Step timeline ─── */
@@ -112,7 +182,7 @@
   font-weight: 900;
   letter-spacing: -0.06em;
   line-height: 1;
-  -webkit-text-stroke: 1px rgba(255,255,255,0.04);
+  -webkit-text-stroke: 1px rgba(182, 255, 59, 0.07);
   color: transparent;
   pointer-events: none;
   user-select: none;

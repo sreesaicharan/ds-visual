@@ -1,16 +1,20 @@
-import { useState, useRef, useMemo } from "react";
+import { useState, useRef, useMemo, useEffect } from "react";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
+import { toast } from "sonner";
 import {
-  Loader2, AlertCircle, ArrowRight, Trash2, ChevronDown,
-  Clock, Search, Shuffle, Link2,
+  Loader2, AlertCircle, ArrowRight, Trash2,
+  Clock, Search, Shuffle, Link2, X, Flame, Zap, Trophy,
+  Grid3x3, Hash, ArrowLeftRight, GitBranch, Network, Layers, Table2, TrendingUp,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { analyzeProblem } from "@/lib/ai/client";
 import { extractProblemFromUrl } from "@/lib/ai/extractProblem";
 import type { AnalysisResult } from "@/lib/ai/types";
 import { AnalysisError } from "@/lib/ai/types";
 import type { HistoryEntry } from "@/hooks/useHistory";
 import { computeStats } from "@/hooks/useStats";
+import { HeroVisual } from "@/components/HeroVisual";
 
 interface ExampleDef {
   name: string;
@@ -22,7 +26,7 @@ interface ExampleDef {
 const EXAMPLES: ExampleDef[] = [
   { name: "Two Sum", tag: "Array", difficulty: "Easy", text: "Two Sum\n\nGiven an array of integers nums and an integer target, return indices of the two numbers such that they add up to target.\n\nExample:\nInput: nums = [2,7,11,15], target = 9\nOutput: [0,1]" },
   { name: "Contains Duplicate", tag: "Array", difficulty: "Easy", text: "Contains Duplicate\n\nGiven an integer array nums, return true if any value appears at least twice, and false if every element is distinct.\n\nExample:\nInput: nums = [1,2,3,1]\nOutput: true" },
-  { name: "Best Time to Buy & Sell", tag: "Array", difficulty: "Easy", text: "Best Time to Buy and Sell Stock\n\nYou are given an array prices where prices[i] is the price of a stock on day i. Return the maximum profit.\n\nExample:\nInput: prices = [7,1,5,3,6,4]\nOutput: 5" },
+  { name: "Best Time to Buy & Sell", tag: "Array", difficulty: "Easy", text: "Best Time to Buy and Sell Stock\n\nYou are given an array prices where prices[i] is the price of a stock on day i. Return the maximum profit.\n\nExample:\nInput: nums = [7,1,5,3,6,4]\nOutput: 5" },
   { name: "3Sum", tag: "Array", difficulty: "Medium", text: "3Sum\n\nGiven an integer array nums, return all triplets [nums[i],nums[j],nums[k]] such that they sum to zero.\n\nExample:\nInput: nums = [-1,0,1,2,-1,-4]\nOutput: [[-1,-1,2],[-1,0,1]]" },
   { name: "Valid Anagram", tag: "HashMap", difficulty: "Easy", text: "Valid Anagram\n\nGiven two strings s and t, return true if t is an anagram of s.\n\nExample:\nInput: s = \"anagram\", t = \"nagaram\"\nOutput: true" },
   { name: "Group Anagrams", tag: "HashMap", difficulty: "Medium", text: "Group Anagrams\n\nGiven an array of strings strs, group the anagrams together.\n\nExample:\nInput: strs = [\"eat\",\"tea\",\"tan\",\"ate\",\"nat\",\"bat\"]\nOutput: [[\"bat\"],[\"nat\",\"tan\"],[\"ate\",\"eat\",\"tea\"]]" },
@@ -44,6 +48,28 @@ const EXAMPLES: ExampleDef[] = [
 const ALL_TAGS = ["All", ...Array.from(new Set(EXAMPLES.map((e) => e.tag)))];
 const ALL_DIFFS = ["All", "Easy", "Medium", "Hard"] as const;
 
+const DIFF_DOT: Record<string, string> = {
+  Easy: "var(--ok)",
+  Medium: "var(--signal)",
+  Hard: "var(--bad)",
+};
+
+const TAG_ICON: Record<string, LucideIcon> = {
+  Array: Grid3x3,
+  HashMap: Hash,
+  "Two Pointers": ArrowLeftRight,
+  "Linked List": Link2,
+  Tree: GitBranch,
+  Graph: Network,
+  Stack: Layers,
+  Matrix: Table2,
+  "Binary Search": Search,
+  "Dynamic Programming": TrendingUp,
+};
+
+/** Cosmetic stages shown on the button while the real request is pending. */
+const ANALYZE_STAGES = ["Parsing", "Planning", "Tracing"] as const;
+
 function timeAgo(ts: number): string {
   const d = Date.now() - ts;
   const m = Math.floor(d / 60000);
@@ -64,9 +90,6 @@ interface Props {
   removeFromHistory: (id: string) => void;
 }
 
-const BORDER = "1px solid rgba(255,255,255,0.1)";
-const BORDER_BRT = "1px solid rgba(255,255,255,0.25)";
-
 export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory }: Props) {
   const [, setLocation] = useLocation();
   const [problemText, setProblemText] = useState("");
@@ -77,14 +100,28 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeExample, setActiveExample] = useState<string | null>(null);
-  const [showHistory, setShowHistory] = useState(false);
-  const [showExamples, setShowExamples] = useState(true);
   const [search, setSearch] = useState("");
   const [filterDiff, setFilterDiff] = useState<string>("All");
   const [filterTag, setFilterTag] = useState<string>("All");
+  const [stage, setStage] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const stats = computeStats(history);
+  const xpIntoLevel = stats.xp % 50;
+  const xpPct = (xpIntoLevel / 50) * 100;
+
+  // Cosmetic stage cycle — purely timer-based while `loading` is true.
+  // It never implies success; on error the button resets and a toast fires.
+  useEffect(() => {
+    if (!loading) {
+      setStage(0);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setStage((s) => Math.min(s + 1, ANALYZE_STAGES.length - 1));
+    }, 1400);
+    return () => window.clearInterval(id);
+  }, [loading]);
 
   const filteredExamples = useMemo(() => {
     return EXAMPLES.filter((ex) => {
@@ -100,13 +137,20 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
     if (!problemText.trim() || loading) return;
     setLoading(true);
     setError(null);
+    setStage(0);
     try {
       const result = await analyzeProblem(problemText);
       addToHistory(result, problemText);
       onResult(result);
       setLocation("/visualize");
     } catch (err) {
-      setError(err instanceof AnalysisError ? err.message : "Something went wrong. Try again.");
+      const message = err instanceof AnalysisError ? err.message : "Something went wrong. Try again.";
+      setError(message);
+      setStage(0);
+      toast.error("Analysis failed", {
+        description: message,
+        action: { label: "Retry", onClick: () => handleAnalyze() },
+      });
     } finally {
       setLoading(false);
     }
@@ -140,240 +184,101 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
     loadExample(EXAMPLES[Math.floor(Math.random() * EXAMPLES.length)]);
   }
 
-  const diffBorderColor = { Easy: "rgba(255,255,255,0.2)", Medium: "rgba(255,255,255,0.4)", Hard: "rgba(255,255,255,0.7)" };
+  const canAnalyze = !!problemText.trim() && !loading;
 
   return (
-    <div className="min-h-screen flex flex-col dot-grid grain" style={{ background: "#000", fontFamily: "var(--app-font-mono)" }}>
+    <div className="min-h-screen flex flex-col dot-grid grain" style={{ background: "var(--ink)" }}>
 
       {/* ── Header ─────────────────────────────────────────── */}
-      <header className="flex items-center justify-between px-4 sm:px-6 py-3 flex-shrink-0" style={{ borderBottom: BORDER }}>
+      <header className="flex items-center justify-between px-4 sm:px-6 py-3 flex-shrink-0 border-b border-line">
         <div className="flex items-center gap-2">
-          <span className="font-mono text-sm font-bold" style={{ color: "#fff" }}>DSA.TRACE</span>
-          <span className="cursor-blink font-mono" style={{ color: "rgba(255,255,255,0.5)" }}>▌</span>
+          <span className="text-sm font-bold tracking-tight" style={{ color: "var(--fg)" }}>
+            dsa<span style={{ color: "var(--acid)" }}>.</span>trace
+          </span>
         </div>
         <div className="flex items-center gap-2">
           {stats.streak > 0 && (
-            <span className="font-mono text-xs border px-2 py-0.5" style={{ borderColor: "rgba(255,255,255,0.2)", color: "rgba(255,255,255,0.5)" }}>
-              streak:{stats.streak}
+            <span
+              className="flex items-center gap-1 font-mono text-xs border px-2 py-0.5 rounded-lg"
+              style={{ borderColor: "var(--line-strong)", color: "var(--signal)" }}
+            >
+              <Flame size={11} />
+              {stats.streak}
             </span>
           )}
-          {stats.xp > 0 && (
-            <span className="hidden sm:inline font-mono text-xs border px-2 py-0.5" style={{ borderColor: "rgba(255,255,255,0.15)", color: "rgba(255,255,255,0.4)" }}>
-              xp:{stats.xp}
-            </span>
-          )}
-          {stats.solved > 0 && (
-            <span className="font-mono text-xs border px-2 py-0.5" style={{ borderColor: "rgba(255,255,255,0.15)", color: "rgba(255,255,255,0.4)" }}>
-              solved:{stats.solved}
-            </span>
-          )}
-          <span className="hidden sm:inline font-mono text-xs" style={{ color: "rgba(255,255,255,0.18)" }}>
-            groq/llama-3.3-70b
-          </span>
         </div>
       </header>
 
-      <main className="flex-1 flex flex-col items-center px-4 sm:px-6 py-8 gap-6">
+      <main className="flex-1 flex flex-col items-center px-4 sm:px-6 py-6 sm:py-10 gap-5">
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3 }}
-          className="w-full max-w-2xl flex flex-col gap-5"
+          className="w-full max-w-3xl flex flex-col gap-5"
         >
 
           {/* ── Hero ───────────────────────────────────────── */}
-          <div>
-            <p className="font-mono text-xs uppercase tracking-widest mb-3" style={{ color: "rgba(255,255,255,0.25)" }}>
-              $ dsa-trace --analyze
-            </p>
-            <h1 className="font-mono text-3xl sm:text-4xl font-black leading-tight tracking-tight mb-2" style={{ color: "#fff" }}>
-              Paste a problem.<br />Watch it execute.
-            </h1>
-            <p className="font-mono text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>
-              AI builds step-by-step dry-runs with live data structure animation, code sync, and variable tracking.
-            </p>
-          </div>
-
-          {/* ── Example bank ──────────────────────────────── */}
-          <div className="border" style={{ borderColor: "rgba(255,255,255,0.1)" }}>
-            <div
-              className="px-3 py-2.5 flex items-center gap-2 cursor-pointer select-none"
-              style={{ borderBottom: showExamples ? BORDER : "none" }}
-              onClick={() => setShowExamples((v) => !v)}
-            >
-              <span className="font-mono text-xs uppercase tracking-wider" style={{ color: "rgba(255,255,255,0.3)" }}>
-                ── load example
-              </span>
-              <span className="font-mono text-xs border px-1.5" style={{ borderColor: "rgba(255,255,255,0.15)", color: "rgba(255,255,255,0.4)" }}>
-                {EXAMPLES.length}
-              </span>
-              <button
-                onClick={(e) => { e.stopPropagation(); loadRandom(); }}
-                className="flex items-center gap-1 font-mono text-xs border px-2 py-0.5 ml-2 transition-all hover:bg-white hover:text-black"
-                style={{ borderColor: "rgba(255,255,255,0.2)", color: "rgba(255,255,255,0.5)" }}
-                title="Load a random problem"
-              >
-                <Shuffle size={10} />
-                RANDOM
-              </button>
-              <span
-                className="ml-auto font-mono text-xs"
-                style={{ color: "rgba(255,255,255,0.2)" }}
-              >
-                {showExamples ? "−" : "+"}
-              </span>
+          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-5">
+            <div className="min-w-0">
+              <p className="font-mono text-xs uppercase tracking-widest mb-3" style={{ color: "var(--dim)" }}>
+                $ dsa-trace --analyze
+              </p>
+              <h1 className="text-3xl sm:text-4xl font-bold leading-[1.05] tracking-tight mb-2" style={{ color: "var(--fg)" }}>
+                Paste a problem.
+                <br />
+                Watch it execute.
+                <span
+                  className="ml-1.5 inline-block"
+                  style={{ width: "0.3em", height: "0.78em", background: "var(--acid)", borderRadius: 1, verticalAlign: "baseline" }}
+                  aria-hidden="true"
+                />
+              </h1>
+              <p className="text-sm leading-relaxed max-w-lg" style={{ color: "var(--dim)" }}>
+                AI builds step-by-step dry-runs with live data structure animation, code sync, and variable tracking.
+              </p>
             </div>
-
-            <AnimatePresence initial={false}>
-              {showExamples && (
-                <motion.div
-                  initial={{ height: 0 }}
-                  animate={{ height: "auto" }}
-                  exit={{ height: 0 }}
-                  style={{ overflow: "hidden" }}
-                >
-                  <div className="p-3 flex flex-col gap-2">
-                    {/* Search */}
-                    <div className="flex items-center gap-2 border px-3 py-1.5" style={{ borderColor: "rgba(255,255,255,0.1)" }}>
-                      <Search size={11} style={{ color: "rgba(255,255,255,0.2)", flexShrink: 0 }} />
-                      <input
-                        type="text"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        placeholder="search problems..."
-                        className="flex-1 bg-transparent font-mono text-xs outline-none"
-                        style={{ color: "rgba(255,255,255,0.7)", caretColor: "#fff" }}
-                      />
-                      {search && (
-                        <button onClick={() => setSearch("")} className="font-mono text-xs" style={{ color: "rgba(255,255,255,0.2)" }}>
-                          ×
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Difficulty */}
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-mono text-xs" style={{ color: "rgba(255,255,255,0.2)" }}>diff:</span>
-                      {ALL_DIFFS.map((d) => (
-                        <button
-                          key={d}
-                          onClick={() => setFilterDiff(d)}
-                          className="font-mono text-xs border px-2 py-0.5 transition-all"
-                          style={{
-                            background: filterDiff === d ? "#fff" : "transparent",
-                            borderColor: filterDiff === d ? "#fff" : "rgba(255,255,255,0.12)",
-                            color: filterDiff === d ? "#000" : "rgba(255,255,255,0.35)",
-                            fontWeight: filterDiff === d ? 700 : 400,
-                          }}
-                        >
-                          {d}
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Pattern */}
-                    <div className="flex items-start gap-1.5 flex-wrap">
-                      <span className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.2)" }}>tag:</span>
-                      <div className="flex flex-wrap gap-1">
-                        {ALL_TAGS.map((t) => (
-                          <button
-                            key={t}
-                            onClick={() => setFilterTag(t)}
-                            className="font-mono text-xs border px-2 py-0.5 transition-all"
-                            style={{
-                              background: filterTag === t ? "#fff" : "transparent",
-                              borderColor: filterTag === t ? "#fff" : "rgba(255,255,255,0.1)",
-                              color: filterTag === t ? "#000" : "rgba(255,255,255,0.3)",
-                              fontWeight: filterTag === t ? 700 : 400,
-                              fontSize: 10,
-                            }}
-                          >
-                            {t}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Results */}
-                    {filteredExamples.length === 0 ? (
-                      <p className="font-mono text-xs py-3 text-center" style={{ color: "rgba(255,255,255,0.2)" }}>
-                        no matches
-                      </p>
-                    ) : (
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {filteredExamples.map((ex) => {
-                          const isActive = activeExample === ex.name;
-                          return (
-                            <button
-                              key={ex.name}
-                              onClick={() => loadExample(ex)}
-                              className="font-mono text-xs border px-2.5 py-1 transition-all hover:bg-white hover:text-black hover:border-white"
-                              style={{
-                                background: isActive ? "#fff" : "transparent",
-                                borderColor: isActive ? "#fff" : "rgba(255,255,255,0.12)",
-                                color: isActive ? "#000" : "rgba(255,255,255,0.5)",
-                                fontWeight: isActive ? 700 : 400,
-                              }}
-                            >
-                              {ex.name}
-                              <span className="ml-1.5" style={{ color: isActive ? "rgba(0,0,0,0.45)" : "rgba(255,255,255,0.2)", fontSize: 9 }}>
-                                [{ex.tag[0]}]
-                              </span>
-                              <span
-                                className="ml-1 border px-0.5"
-                                style={{ borderColor: isActive ? "rgba(0,0,0,0.3)" : diffBorderColor[ex.difficulty], color: isActive ? "rgba(0,0,0,0.55)" : "rgba(255,255,255,0.4)", fontSize: 9 }}
-                              >
-                                {ex.difficulty[0]}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            <div className="hidden md:block">
+              <HeroVisual />
+            </div>
           </div>
 
           {/* ── Terminal input ─────────────────────────────── */}
-          <div className="border term-focus" style={{ borderColor: "rgba(255,255,255,0.15)" }}>
+          <div className="panel term-focus overflow-hidden">
             {/* Tab bar */}
-            <div className="flex items-center" style={{ borderBottom: BORDER }}>
+            <div className="flex items-center border-b" style={{ borderColor: "var(--line)" }}>
               {/* macOS dots */}
               <div className="flex gap-1.5 px-3">
-                <div className="w-2.5 h-2.5" style={{ background: "rgba(255,255,255,0.08)", borderRadius: "50%" }} />
-                <div className="w-2.5 h-2.5" style={{ background: "rgba(255,255,255,0.08)", borderRadius: "50%" }} />
-                <div className="w-2.5 h-2.5" style={{ background: "rgba(255,255,255,0.08)", borderRadius: "50%" }} />
+                <div className="w-2.5 h-2.5 rounded-full" style={{ background: "var(--line-strong)" }} />
+                <div className="w-2.5 h-2.5 rounded-full" style={{ background: "var(--line-strong)" }} />
+                <div className="w-2.5 h-2.5 rounded-full" style={{ background: "var(--line-strong)" }} />
               </div>
               <button
                 onClick={() => setInputMode("text")}
-                className="font-mono text-xs px-4 py-2 transition-all"
+                className="font-mono text-xs px-4 py-2 transition-colors border-r"
                 style={{
-                  background: inputMode === "text" ? "#fff" : "transparent",
-                  color: inputMode === "text" ? "#000" : "rgba(255,255,255,0.3)",
+                  background: inputMode === "text" ? "var(--acid)" : "transparent",
+                  color: inputMode === "text" ? "var(--ink)" : "var(--dim)",
                   fontWeight: inputMode === "text" ? 700 : 400,
-                  borderRight: BORDER,
-                  borderLeft: "1px solid rgba(255,255,255,0.1)",
+                  borderColor: "var(--line)",
                 }}
               >
                 TEXT
               </button>
               <button
                 onClick={() => setInputMode("url")}
-                className="flex items-center gap-1.5 font-mono text-xs px-4 py-2 transition-all"
+                className="flex items-center gap-1.5 font-mono text-xs px-4 py-2 transition-colors border-r"
                 style={{
-                  background: inputMode === "url" ? "#fff" : "transparent",
-                  color: inputMode === "url" ? "#000" : "rgba(255,255,255,0.3)",
+                  background: inputMode === "url" ? "var(--acid)" : "transparent",
+                  color: inputMode === "url" ? "var(--ink)" : "var(--dim)",
                   fontWeight: inputMode === "url" ? 700 : 400,
-                  borderRight: BORDER,
+                  borderColor: "var(--line)",
                 }}
               >
                 <Link2 size={10} />
                 URL
               </button>
               {problemText.trim() && (
-                <span className="ml-auto pr-3 font-mono text-xs" style={{ color: "rgba(255,255,255,0.15)" }}>
+                <span className="ml-auto pr-3 font-mono text-[10px]" style={{ color: "var(--dim)" }}>
                   {problemText.length} chars
                 </span>
               )}
@@ -381,24 +286,24 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
 
             {/* URL mode */}
             {inputMode === "url" && (
-              <div className="p-3 flex flex-col gap-2" style={{ borderBottom: BORDER }}>
-                <p className="font-mono text-xs" style={{ color: "rgba(255,255,255,0.25)" }}>
+              <div className="p-3 flex flex-col gap-2 border-b" style={{ borderColor: "var(--line)" }}>
+                <p className="font-mono text-xs" style={{ color: "var(--dim)" }}>
                   › paste a LeetCode or HackerRank URL — AI recalls the problem from training data
                 </p>
-                <div className="flex gap-2">
+                <div className="flex flex-col sm:flex-row gap-2">
                   <div
-                    className="flex-1 flex items-center gap-2 border px-3 py-2"
-                    style={{ borderColor: "rgba(255,255,255,0.15)" }}
+                    className="flex-1 flex items-center gap-2 border px-3 py-2 rounded-lg"
+                    style={{ borderColor: "var(--line)", background: "var(--ink)" }}
                   >
-                    <span className="font-mono text-xs" style={{ color: "rgba(255,255,255,0.25)" }}>$</span>
+                    <span className="font-mono text-xs" style={{ color: "var(--dim)" }}>$</span>
                     <input
                       type="url"
                       value={urlInput}
                       onChange={(e) => { setUrlInput(e.target.value); setExtractError(null); }}
                       onKeyDown={(e) => e.key === "Enter" && handleExtractUrl()}
                       placeholder="https://leetcode.com/problems/two-sum/"
-                      className="flex-1 bg-transparent font-mono text-xs outline-none"
-                      style={{ color: "rgba(255,255,255,0.75)", caretColor: "#fff" }}
+                      className="flex-1 bg-transparent font-mono text-xs outline-none placeholder:text-dim"
+                      style={{ color: "var(--fg)", caretColor: "var(--acid)" }}
                       disabled={extracting}
                       autoFocus
                     />
@@ -406,11 +311,11 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
                   <button
                     onClick={handleExtractUrl}
                     disabled={extracting || !urlInput.trim()}
-                    className="flex items-center gap-1.5 font-mono text-xs px-4 py-2 border transition-all disabled:opacity-30"
+                    className="flex items-center justify-center gap-1.5 font-mono text-xs px-4 py-2 border rounded-lg transition-colors disabled:opacity-40"
                     style={{
-                      background: extracting || !urlInput.trim() ? "transparent" : "#fff",
-                      borderColor: extracting || !urlInput.trim() ? "rgba(255,255,255,0.1)" : "#fff",
-                      color: extracting || !urlInput.trim() ? "rgba(255,255,255,0.3)" : "#000",
+                      background: extracting || !urlInput.trim() ? "transparent" : "var(--acid)",
+                      borderColor: extracting || !urlInput.trim() ? "var(--line)" : "var(--acid)",
+                      color: extracting || !urlInput.trim() ? "var(--dim)" : "var(--ink)",
                       fontWeight: 700,
                     }}
                   >
@@ -422,7 +327,7 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
                   </button>
                 </div>
                 {extractError && (
-                  <div className="flex items-center gap-2 font-mono text-xs" style={{ color: "rgba(255,100,100,0.8)" }}>
+                  <div className="flex items-center gap-2 font-mono text-xs" style={{ color: "var(--bad)" }}>
                     <AlertCircle size={11} />
                     {extractError}
                   </div>
@@ -431,11 +336,11 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
             )}
 
             {/* Text textarea */}
-            <div style={{ background: "rgba(0,0,0,0.4)" }}>
+            <div style={{ background: "var(--ink)" }}>
               <div className="flex">
                 <div
                   className="flex-shrink-0 pt-4 pl-4 pr-2 font-mono text-sm"
-                  style={{ color: "rgba(255,255,255,0.25)" }}
+                  style={{ color: "var(--acid)" }}
                 >
                   ›
                 </div>
@@ -444,9 +349,9 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
                   value={problemText}
                   onChange={(e) => { setProblemText(e.target.value); setActiveExample(null); }}
                   onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) handleAnalyze(); }}
-                  placeholder={"paste problem here...\n\ninclude:\n  • title & description\n  • example input/output\n\nctrl+enter to analyze"}
-                  className="flex-1 bg-transparent py-4 pr-4 font-mono text-sm resize-none outline-none leading-relaxed"
-                  style={{ color: "rgba(255,255,255,0.75)", caretColor: "#fff", minHeight: 160 }}
+                  placeholder={"paste problem here...\n\ninclude:\n  • title & description\n  • example input/output"}
+                  className="flex-1 bg-transparent py-4 pr-4 font-mono text-sm resize-none outline-none leading-relaxed placeholder:text-dim"
+                  style={{ color: "var(--fg)", caretColor: "var(--acid)", minHeight: 160 }}
                   rows={9}
                   disabled={loading}
                   spellCheck={false}
@@ -455,35 +360,44 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
             </div>
 
             {/* Footer */}
-            <div
-              className="px-4 py-2.5 flex items-center justify-between gap-3"
-              style={{ borderTop: BORDER }}
-            >
-              <span className="font-mono text-xs" style={{ color: "rgba(255,255,255,0.15)" }}>
+            <div className="px-4 py-3 flex items-center justify-between gap-3 border-t" style={{ borderColor: "var(--line)" }}>
+              <span className="font-mono text-[11px]" style={{ color: "var(--dim)" }}>
                 ctrl+↵ to analyze
               </span>
               <div className="flex items-center gap-2">
                 {problemText.trim() && !loading && (
                   <button
                     onClick={() => { setProblemText(""); setActiveExample(null); }}
-                    className="font-mono text-xs transition-colors"
-                    style={{ color: "rgba(255,255,255,0.2)" }}
+                    className="font-mono text-xs transition-colors hover:text-fg"
+                    style={{ color: "var(--dim)" }}
                   >
                     clear
                   </button>
                 )}
                 <button
                   onClick={handleAnalyze}
-                  disabled={loading || !problemText.trim()}
-                  className="flex items-center gap-2 font-mono text-xs px-5 py-2 border font-bold transition-all disabled:opacity-25"
+                  disabled={!canAnalyze}
+                  className="flex items-center gap-2 font-mono text-xs px-5 py-2.5 border rounded-lg font-bold transition-colors disabled:cursor-not-allowed"
                   style={{
-                    background: loading || !problemText.trim() ? "transparent" : "#fff",
-                    borderColor: loading || !problemText.trim() ? "rgba(255,255,255,0.12)" : "#fff",
-                    color: loading || !problemText.trim() ? "rgba(255,255,255,0.25)" : "#000",
+                    background: canAnalyze ? "var(--acid)" : "transparent",
+                    borderColor: canAnalyze ? "var(--acid)" : "var(--line)",
+                    color: canAnalyze ? "var(--ink)" : loading ? "var(--fg)" : "var(--dim)",
                   }}
                 >
                   {loading ? (
-                    <><Loader2 size={12} className="animate-spin" />ANALYZING...</>
+                    <>
+                      <Loader2 size={12} className="animate-spin" />
+                      {ANALYZE_STAGES[stage]}
+                      <span className="flex gap-1 ml-0.5" aria-hidden="true">
+                        {ANALYZE_STAGES.map((_, k) => (
+                          <span
+                            key={k}
+                            className="w-1 h-1 rounded-full"
+                            style={{ background: k <= stage ? "var(--acid)" : "var(--line-strong)" }}
+                          />
+                        ))}
+                      </span>
+                    </>
                   ) : (
                     <>ANALYZE <ArrowRight size={12} /></>
                   )}
@@ -499,13 +413,12 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
                 initial={{ opacity: 0, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
-                className="border px-4 py-3 flex items-start gap-2"
-                style={{ borderColor: "rgba(255,60,60,0.4)", background: "rgba(255,60,60,0.05)" }}
+                className="border px-4 py-3 flex items-start gap-2 rounded-xl bg-bad/10 border-bad/40"
               >
-                <AlertCircle size={13} className="flex-shrink-0 mt-0.5" style={{ color: "rgba(255,100,100,0.8)" }} />
+                <AlertCircle size={13} className="flex-shrink-0 mt-0.5" style={{ color: "var(--bad)" }} />
                 <div>
-                  <p className="font-mono text-xs" style={{ color: "rgba(255,180,180,0.9)" }}>{error}</p>
-                  <button onClick={handleAnalyze} className="font-mono text-xs mt-1 underline" style={{ color: "rgba(255,100,100,0.6)" }}>
+                  <p className="text-xs" style={{ color: "var(--bad)" }}>{error}</p>
+                  <button onClick={handleAnalyze} className="text-xs mt-1 underline" style={{ color: "var(--bad)" }}>
                     try again
                   </button>
                 </div>
@@ -513,61 +426,247 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
             )}
           </AnimatePresence>
 
-          {/* ── History ────────────────────────────────────── */}
-          {history.length > 0 && (
-            <div className="border" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
-              <button
-                onClick={() => setShowHistory((v) => !v)}
-                className="w-full px-3 py-2.5 flex items-center gap-2 transition-colors"
-                style={{ borderBottom: showHistory ? BORDER : "none" }}
+          {/* ── Example chips ─────────────────────────────── */}
+          <div className="panel overflow-hidden">
+            <div className="px-3 sm:px-4 py-2.5 flex items-center gap-2 border-b" style={{ borderColor: "var(--line)" }}>
+              <span className="font-mono text-xs uppercase tracking-wider" style={{ color: "var(--dim)" }}>
+                ── examples
+              </span>
+              <span
+                className="font-mono text-[10px] border px-1.5 py-px rounded"
+                style={{ borderColor: "var(--line-strong)", color: "var(--dim)" }}
               >
-                <Clock size={11} style={{ color: "rgba(255,255,255,0.2)" }} />
-                <span className="font-mono text-xs uppercase tracking-wider" style={{ color: "rgba(255,255,255,0.25)" }}>
-                  ── recent sessions
+                {filteredExamples.length}/{EXAMPLES.length}
+              </span>
+              <button
+                onClick={loadRandom}
+                className="flex items-center gap-1 font-mono text-[11px] border px-2 py-1 ml-auto rounded-lg transition-colors hover:border-line-strong"
+                style={{ borderColor: "var(--line)", color: "var(--dim)" }}
+                title="Load a random problem"
+              >
+                <Shuffle size={10} />
+                RANDOM
+              </button>
+            </div>
+
+            {/* Search */}
+            <div className="px-3 sm:px-4 pt-3">
+              <div
+                className="flex items-center gap-2 border px-3 py-2 rounded-lg"
+                style={{ borderColor: "var(--line)", background: "var(--ink)" }}
+              >
+                <Search size={13} style={{ color: "var(--dim)", flexShrink: 0 }} />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="search problems..."
+                  className="flex-1 bg-transparent text-sm outline-none placeholder:text-dim min-w-0"
+                  style={{ color: "var(--fg)", caretColor: "var(--acid)" }}
+                />
+                {search && (
+                  <button onClick={() => setSearch("")} aria-label="Clear search" style={{ color: "var(--dim)" }}>
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Filters — single scrollable row on small screens, wrapped on md+ */}
+            <div className="flex flex-nowrap items-center gap-1.5 px-3 sm:px-4 pt-3 overflow-x-auto no-scrollbar md:flex-wrap md:overflow-x-visible">
+              <span
+                className="font-mono text-[10px] uppercase tracking-wider shrink-0 mr-0.5"
+                style={{ color: "var(--dim)" }}
+              >
+                diff
+              </span>
+              {ALL_DIFFS.map((d) => (
+                <button
+                  key={d}
+                  onClick={() => setFilterDiff(d)}
+                  className="shrink-0 font-mono text-[11px] px-2.5 py-1 border rounded-lg transition-colors"
+                  style={{
+                    background: filterDiff === d ? "var(--acid)" : "transparent",
+                    borderColor: filterDiff === d ? "var(--acid)" : "var(--line)",
+                    color: filterDiff === d ? "var(--ink)" : "var(--dim)",
+                    fontWeight: filterDiff === d ? 700 : 400,
+                  }}
+                >
+                  {d}
+                </button>
+              ))}
+
+              <span className="shrink-0 w-px h-4 mx-1.5" style={{ background: "var(--line-strong)" }} />
+
+              <span
+                className="font-mono text-[10px] uppercase tracking-wider shrink-0 mr-0.5"
+                style={{ color: "var(--dim)" }}
+              >
+                topic
+              </span>
+              {ALL_TAGS.map((t) => (
+                <button
+                  key={t}
+                  onClick={() => setFilterTag(t)}
+                  className="shrink-0 font-mono text-[11px] px-2.5 py-1 border rounded-lg transition-colors"
+                  style={{
+                    background: filterTag === t ? "var(--acid)" : "transparent",
+                    borderColor: filterTag === t ? "var(--acid)" : "var(--line)",
+                    color: filterTag === t ? "var(--ink)" : "var(--dim)",
+                    fontWeight: filterTag === t ? 700 : 400,
+                  }}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+
+            {/* Chips (right-edge fade hints that the row scrolls) */}
+            <div className="relative">
+              <div className="flex gap-2 px-3 sm:px-4 py-3 overflow-x-auto no-scrollbar">
+                {filteredExamples.length === 0 ? (
+                  <p className="font-mono text-xs py-3" style={{ color: "var(--dim)" }}>
+                    no matches — try clearing the search or filters
+                  </p>
+                ) : (
+                  filteredExamples.map((ex) => {
+                    const isActive = activeExample === ex.name;
+                    const Icon = TAG_ICON[ex.tag] ?? Layers;
+                    return (
+                      <button
+                        key={ex.name}
+                        onClick={() => loadExample(ex)}
+                        className="shrink-0 flex items-center gap-2 border px-3 py-1.5 text-xs transition-colors"
+                        style={{
+                          background: isActive ? "var(--acid)" : "var(--elevated)",
+                          borderColor: isActive ? "var(--acid)" : "var(--line)",
+                          color: isActive ? "var(--ink)" : "var(--fg)",
+                          borderRadius: 10,
+                          fontWeight: isActive ? 700 : 500,
+                        }}
+                      >
+                        <span
+                          className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                          style={{ background: isActive ? "var(--ink)" : DIFF_DOT[ex.difficulty] }}
+                          title={ex.difficulty}
+                        />
+                        <Icon size={12} className="flex-shrink-0" style={{ opacity: 0.8 }} />
+                        <span className="whitespace-nowrap">{ex.name}</span>
+                        <span
+                          className="hidden sm:inline text-[10px] font-mono"
+                          style={{ color: isActive ? "var(--ink)" : "var(--dim)", opacity: isActive ? 0.7 : 1 }}
+                        >
+                          {ex.tag}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+              <div
+                className="pointer-events-none absolute inset-y-0 right-0 w-12"
+                style={{ background: "linear-gradient(to right, transparent, var(--surface))" }}
+                aria-hidden="true"
+              />
+            </div>
+          </div>
+
+          {/* ── Stats + XP ─────────────────────────────────── */}
+          <div className="panel p-4">
+            <div className="flex flex-wrap items-center gap-2 mb-3">
+              <span
+                className="flex items-center gap-1.5 font-mono text-xs border px-2 py-1 rounded-lg"
+                style={{ borderColor: "var(--line-strong)", color: "var(--fg)" }}
+              >
+                <Zap size={11} style={{ color: "var(--acid)" }} />
+                lvl {stats.level}
+              </span>
+              <span
+                className="flex items-center gap-1.5 font-mono text-xs border px-2 py-1 rounded-lg"
+                style={{ borderColor: "var(--line)", color: "var(--dim)" }}
+              >
+                xp {stats.xp}
+              </span>
+              <span
+                className="flex items-center gap-1.5 font-mono text-xs border px-2 py-1 rounded-lg"
+                style={{ borderColor: "var(--line)", color: "var(--dim)" }}
+              >
+                <Trophy size={11} />
+                solved {stats.solved}
+              </span>
+              <span className="ml-auto font-mono text-[11px]" style={{ color: "var(--dim)" }}>
+                {xpIntoLevel}/50 xp
+              </span>
+            </div>
+
+            <div className="h-2 w-full rounded-full overflow-hidden" style={{ background: "var(--line)" }}>
+              <motion.div
+                className="h-full rounded-full"
+                style={{ background: "var(--acid)" }}
+                initial={{ width: 0 }}
+                animate={{ width: `${xpPct}%` }}
+                transition={{ duration: 0.5, ease: "easeOut" }}
+              />
+            </div>
+
+            <p className="text-[11px] mt-2" style={{ color: "var(--dim)" }}>
+              Analyze a problem to earn +10 xp. Every 50 xp levels you up.
+            </p>
+          </div>
+
+          {/* ── Recent sessions ────────────────────────────── */}
+          {history.length > 0 && (
+            <div>
+              <div className="flex items-center gap-2 mb-2 px-1">
+                <Clock size={12} style={{ color: "var(--dim)" }} />
+                <span className="font-mono text-xs uppercase tracking-wider" style={{ color: "var(--dim)" }}>
+                  recent sessions
                 </span>
-                <span className="font-mono text-xs border px-1" style={{ borderColor: "rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.35)" }}>
+                <span
+                  className="font-mono text-[10px] border px-1.5 py-px rounded"
+                  style={{ borderColor: "var(--line)", color: "var(--dim)" }}
+                >
                   {history.length}
                 </span>
-                <ChevronDown size={11} style={{ marginLeft: "auto", color: "rgba(255,255,255,0.2)", transform: showHistory ? "rotate(180deg)" : "none", transition: "transform 0.2s" }} />
-              </button>
+              </div>
 
-              <AnimatePresence>
-                {showHistory && (
-                  <motion.div initial={{ height: 0 }} animate={{ height: "auto" }} exit={{ height: 0 }} style={{ overflow: "hidden" }}>
-                    <div className="p-2 flex flex-col gap-1">
-                      {history.map((entry) => (
-                        <div
-                          key={entry.id}
-                          className="group flex items-center gap-3 px-3 py-2 cursor-pointer border transition-all hover:border-white/25"
-                          style={{ borderColor: "rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}
-                          onClick={() => { onResult(entry.result); setLocation("/visualize"); }}
-                        >
-                          <div className="flex-1 min-w-0">
-                            <p className="font-mono text-xs font-semibold truncate" style={{ color: "rgba(255,255,255,0.7)" }}>
-                              {entry.problemTitle}
-                            </p>
-                            <div className="flex items-center gap-2 mt-0.5">
-                              <span className="font-mono border px-1" style={{ borderColor: "rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.3)", fontSize: 9 }}>
-                                {entry.pattern}
-                              </span>
-                              <span className="font-mono" style={{ color: "rgba(255,255,255,0.18)", fontSize: 9 }}>
-                                {timeAgo(entry.timestamp)}
-                              </span>
-                            </div>
-                          </div>
-                          <button
-                            onClick={(e) => { e.stopPropagation(); removeFromHistory(entry.id); }}
-                            className="opacity-0 group-hover:opacity-100 transition-opacity"
-                            style={{ color: "rgba(255,255,255,0.2)" }}
-                          >
-                            <Trash2 size={11} />
-                          </button>
-                        </div>
-                      ))}
+              <div className="grid gap-2 sm:grid-cols-2">
+                {history.map((entry) => (
+                  <motion.div
+                    key={entry.id}
+                    layout
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="panel p-3 cursor-pointer group transition-colors hover:border-line-strong"
+                    onClick={() => { onResult(entry.result); setLocation("/visualize"); }}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-sm font-medium truncate" style={{ color: "var(--fg)" }}>
+                        {entry.problemTitle}
+                      </p>
+                      <button
+                        onClick={(e) => { e.stopPropagation(); removeFromHistory(entry.id); }}
+                        aria-label="Remove session"
+                        className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity flex-shrink-0 mt-0.5"
+                        style={{ color: "var(--dim)" }}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2 mt-1.5">
+                      <span
+                        className="font-mono text-[10px] border px-1.5 py-px rounded"
+                        style={{ borderColor: "var(--line)", color: "var(--acid)" }}
+                      >
+                        {entry.pattern}
+                      </span>
+                      <span className="font-mono text-[10px]" style={{ color: "var(--dim)" }}>
+                        {timeAgo(entry.timestamp)}
+                      </span>
                     </div>
                   </motion.div>
-                )}
-              </AnimatePresence>
+                ))}
+              </div>
             </div>
           )}
 
