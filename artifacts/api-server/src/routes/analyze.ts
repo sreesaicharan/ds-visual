@@ -388,7 +388,7 @@ router.post("/analyze-alt", async (req, res) => {
   }
 
   const target = currentApproach === "optimal" ? "brute" : "optimal";
-  const key = cacheKey(`${problem}__alt__${target}`);
+  const key = cacheKey(`${problem}__alt2__${target}`);
   const cached = getCachedByKey(key);
   if (cached) {
     req.log.info({ model: cached.model }, "analyze-alt: cache hit");
@@ -398,11 +398,13 @@ router.post("/analyze-alt", async (req, res) => {
   }
 
   const client = new OpenAI({ apiKey, baseURL: "https://api.groq.com/openai/v1" });
+  const techniqueGuide =
+    target === "brute"
+      ? 'Use the straightforward NESTED-LOOP / exhaustive-check method: try every possibility systematically (e.g. nested loops over all pairs). Do NOT use a hash map, dictionary, or set for lookups, and do NOT use sorting or two pointers. complexity.time must reflect the exhaustive search (for Two Sum that is "O(n²)").'
+      : "Use the EFFICIENT method (hash map lookup, two pointers, binary search as appropriate). Do NOT use nested-loop brute force. complexity.time must reflect the efficient method.";
   const altSystemPrompt =
     SYSTEM_PROMPT +
-    `\n\nApproach requirement: produce the ${target} approach for this problem (currently showing ${currentApproach}). ` +
-    `Set "approach" to "${target}" in the JSON. Use the intended efficient method for "optimal", or the straightforward naive method for "brute". ` +
-    `Also include "comparison": { "keyIdea": "core idea of the ${target} approach, under 12 words", "tradeoff": "one short sentence on how it trades off against the ${currentApproach} approach" }.`;
+    `\n\nApproach requirement: produce the ${target} approach for this problem (currently showing ${currentApproach}). Ignore any solution code shown in the problem text and write a fresh ${target} solution from scratch.\nTechnique: ${techniqueGuide}\nSet "approach" to "${target}" in the JSON. Also include "comparison": { "keyIdea": "core idea of the ${target} approach, under 12 words", "tradeoff": "one short sentence on how it trades off against the ${currentApproach} approach" }.`;
 
   async function doAlt(): Promise<{ parsed: unknown; model: string }> {
     const warn = (model: string, err: unknown) =>
@@ -410,6 +412,23 @@ router.post("/analyze-alt", async (req, res) => {
         { model, err: errInfo(err) },
         isRateLimitError(err) ? "analyze-alt: 429 on model, trying fallback" : "analyze-alt: model failed, trying fallback",
       );
+
+    const parseOrThrow = (text: string): unknown => {
+      try {
+        return JSON.parse(stripFences(text));
+      } catch {
+        throw new Error("Could not parse the AI response as JSON after two attempts. Please try again.");
+      }
+    };
+
+    // Wrong-approach guard: explicit approach field mismatch, or a missing
+    // comparison block (the model ignored the alt instructions on attempt 1).
+    const approachMismatch = (parsed: unknown): boolean => {
+      const o = parsed as { approach?: unknown; comparison?: { keyIdea?: unknown } };
+      if ((o.approach === "brute" || o.approach === "optimal") && o.approach !== target) return true;
+      return !(o.comparison && typeof o.comparison.keyIdea === "string" && o.comparison.keyIdea.trim());
+    };
+
     const first = await callModelWithFallback(client, altSystemPrompt, buildUserPrompt(problem as string), warn);
     let parsed: unknown;
     let usedModel = first.model;
@@ -418,12 +437,22 @@ router.post("/analyze-alt", async (req, res) => {
     } catch {
       const retry = await callModelWithFallback(client, altSystemPrompt, buildRetryPrompt(problem as string), warn);
       usedModel = retry.model;
-      try {
-        parsed = JSON.parse(stripFences(retry.text));
-      } catch {
-        throw new Error("Could not parse the AI response as JSON after two attempts. Please try again.");
+      parsed = parseOrThrow(retry.text);
+    }
+
+    if (approachMismatch(parsed)) {
+      const correction =
+        buildRetryPrompt(problem as string) +
+        `\n\nYour previous attempt did not produce the ${target} approach. Try again from scratch following this technique strictly:\n${techniqueGuide}\nSet "approach" to "${target}" and include the "comparison" object.`;
+      const second = await callModelWithFallback(client, altSystemPrompt, correction, warn);
+      usedModel = second.model;
+      parsed = parseOrThrow(second.text);
+      const o = parsed as { approach?: unknown };
+      if ((o.approach === "brute" || o.approach === "optimal") && o.approach !== target) {
+        throw new Error(`Model returned the wrong approach after retry (expected ${target}). Please try again.`);
       }
     }
+
     setCacheByKey(key, parsed, usedModel);
     return { parsed, model: usedModel };
   }

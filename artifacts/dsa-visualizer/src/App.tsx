@@ -4,7 +4,7 @@ import { MotionConfig } from "framer-motion";
 import { Toaster } from "sonner";
 import type { AnalysisResult } from "@/lib/ai/types";
 import { AnalyzePage } from "@/pages/AnalyzePage";
-import { VisualizerPage } from "@/pages/VisualizerPage";
+import { VisualizerPage, type Approach } from "@/pages/VisualizerPage";
 import { useHistory } from "@/hooks/useHistory";
 import { computeStats } from "@/hooks/useStats";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -37,6 +37,7 @@ function App() {
   const [currentApproaches, setCurrentApproaches] = useState<
     Partial<Record<"brute" | "optimal", AnalysisResult>> | undefined
   >(undefined);
+  const [activeApproach, setActiveApproach] = useState<Approach>("optimal");
 
   function handleResult(
     next: AnalysisResult,
@@ -50,6 +51,7 @@ function App() {
     setCurrentEntryId(meta?.entryId ?? null);
     setCurrentProblemText(meta?.problemText);
     setCurrentApproaches(meta?.approaches);
+    setActiveApproach(next.approach ?? "optimal");
   }
 
   return (
@@ -76,8 +78,11 @@ function App() {
                 result={result}
                 stats={stats}
                 initialApproaches={currentApproaches}
+                activeApproach={activeApproach}
+                onActiveApproachChange={setActiveApproach}
                 problemText={currentProblemText}
                 onApproachGenerated={(approaches) => {
+                  setCurrentApproaches(approaches);
                   if (currentEntryId) updateEntryApproaches(currentEntryId, approaches);
                 }}
               />

@@ -215,7 +215,7 @@ const analysisResultSchema = z.object({
 });
 
 // ── localStorage result cache (checked before the API, capped at 20) ──────
-const ANALYSIS_CACHE_KEY = "dsa-trace:analyze-cache:v1";
+const ANALYSIS_CACHE_KEY = "dsa-trace:analyze-cache:v2";
 const ANALYSIS_CACHE_MAX = 20;
 
 function hashProblemText(text: string): string {
@@ -357,7 +357,8 @@ export async function analyzeAlt(
   const target = currentApproach === "optimal" ? "brute" : "optimal";
   const cacheKey = `alt:${hashProblemText(problem)}:${target}`;
   const cached = getCachedByKey(cacheKey);
-  if (cached) return cached;
+  // Ignore a cached entry labeled with the wrong approach (stale/bad generation).
+  if (cached && (cached.approach === undefined || cached.approach === target)) return cached;
 
   const result = await fetchValidatedAnalysis("/api/analyze-alt", { problem, currentApproach });
   setCachedByKey(cacheKey, result);

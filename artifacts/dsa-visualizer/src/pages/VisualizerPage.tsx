@@ -45,6 +45,8 @@ interface Props {
   result: AnalysisResult | null;
   stats: Stats;
   initialApproaches?: Partial<Record<Approach, AnalysisResult>>;
+  activeApproach: Approach;
+  onActiveApproachChange: (approach: Approach) => void;
   problemText?: string;
   onApproachGenerated?: (approaches: Partial<Record<Approach, AnalysisResult>>) => void;
 }
@@ -170,6 +172,8 @@ export function VisualizerPage({
   result: baseResult,
   stats,
   initialApproaches,
+  activeApproach,
+  onActiveApproachChange,
   problemText,
   onApproachGenerated,
 }: Props) {
@@ -217,7 +221,7 @@ export function VisualizerPage({
     }
     return map;
   });
-  const [activeApproach, setActiveApproach] = useState<Approach>(() => baseResult?.approach ?? "optimal");
+  // activeApproach is controlled by App (survives route remounts on history updates).
   const [loadingAlt, setLoadingAlt] = useState<Approach | null>(null);
   const [compareOpen, setCompareOpen] = useState(false);
 
@@ -375,7 +379,7 @@ export function VisualizerPage({
   }
 
   function switchTo(target: Approach) {
-    setActiveApproach(target);
+    onActiveApproachChange(target);
     setCurrentStep(0);
     stopPlay();
     clearStepTransients();
@@ -384,7 +388,7 @@ export function VisualizerPage({
   function problemForAlt(): string {
     if (problemText?.trim()) return problemText;
     const b = baseResult;
-    return b ? `${b.pattern}\n\n${b.intuition}\n\n${b.code}` : "";
+    return b ? `${b.pattern}\n\n${b.intuition}` : "";
   }
 
   async function generateApproach(target: Approach, activate: boolean): Promise<boolean> {
@@ -459,7 +463,7 @@ export function VisualizerPage({
   function exitSplit() {
     const focusedStep = split.focused === "brute" ? split.bruteStep : split.optimalStep;
     setSplitMode(false);
-    setActiveApproach(split.focused);
+    onActiveApproachChange(split.focused);
     setCurrentStep(focusedStep);
     stopPlay();
   }
@@ -469,7 +473,7 @@ export function VisualizerPage({
     if (splitMode && !isXL) {
       const focusedStep = split.focused === "brute" ? split.bruteStep : split.optimalStep;
       setSplitMode(false);
-      setActiveApproach(split.focused);
+      onActiveApproachChange(split.focused);
       setCurrentStep(focusedStep);
       stopPlay();
     }
