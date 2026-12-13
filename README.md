@@ -96,8 +96,19 @@ Then open <http://localhost:18577>. The app is at `/` (analyze) and `/visualize`
 
 To test the 429 path locally: start the API with `$env:ANALYZE_RATE_PER_MIN='2'`, then submit **Analyze** 3 times quickly — the 3rd shows the rate-limit toast with a live countdown and disables the button until it ends.
 
+## Infrastructure & resilience
+
+- **Rate limiting (per IP, in-memory):** `/api/analyze` 10/min, all other `/api/*` routes 30/min (override with `ANALYZE_RATE_PER_MIN` / `API_RATE_PER_MIN`). Exceeding the limit returns `429` with header `Retry-After: <seconds>` and body `{ "error": "rate_limited", "retryAfter": <seconds> }`. The client shows a live-countdown toast, disables **Analyze** until the window resets, and preserves your input.
+- **Request guards:** JSON bodies capped at 100kb (413 beyond that), problem text capped at 8,000 characters (400 beyond that), CORS allowlist via `ALLOWED_ORIGINS` (permissive only outside production).
+- **Groq calls:** 45s timeout via `AbortController` → `504` on timeout. On a Groq 429 the server reads `retry-after` and tries the next model in `MODELS`; if all models are rate-limited it returns our own `429` with `retryAfter`. Exactly one retry on 5xx/network errors.
+- **Dedupe + caching:** identical in-flight analyze requests (same text hash) share one upstream call. Server caches analyze responses 48h and explain/extract responses 24h, each capped at ~200 entries (simple LRU). The client also caches the last ~20 analyze results in `localStorage` keyed by a hash of the problem text and checks it before calling the API.
+- **Startup & logging:** the API refuses to start without `GROQ_API_KEY`. Request logs include id, route, status, latency, and model — never the API key or full problem text.
+- **Client resilience:** React error boundary with a back-to-home fallback; online/offline banner (Analyze disabled while offline); header API status pill polling `GET /api/healthz`; "waking up server…" hint if the first request takes over 4s; 2s cooldown against double submits; distinct messages for 429, 400/413, 504 timeout, network failures, and invalid AI responses.
+- **Health check:** `GET /api/healthz` → `{ "status": "ok" }`.
+
 ## Notes / gotchas
 
 - `pnpm-workspace.yaml` overrides strip non-Linux native binaries (esbuild, rollup, @tailwindcss/oxide, lightningcss). On Windows those binaries are missing unless the `win32` override lines are removed temporarily and the workspace is reinstalled.
 - The Groq model list in `artifacts/api-server/src/routes/analyze.ts` (`MODELS`) and the hardcoded model in the explain/step-chat handlers may need updating if your Groq key has access to different models.
 - The API server caches analyze responses for 48h and explain/step-chat responses for 24h.
+- **Usage heatmap (local tooling):** third-party `oc-stats` only understands the OpenCode V1 DB schema, so on OpenCode V2 it shows stale data (V2 support is still an unmerged upstream PR). For a live V2 heatmap use `oc-heatmap`, which reads `session_v2` / `session_message` from `~/.local/share/opencode/opencode.db` and opens a 365-day activity page in the browser.
