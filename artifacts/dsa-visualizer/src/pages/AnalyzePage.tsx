@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo, useEffect } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import {
@@ -301,6 +301,13 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
           </span>
         </div>
         <div className="flex items-center gap-2">
+          <Link
+            href="/compiler"
+            className="font-mono text-[11px] border px-2 py-0.5 rounded-lg border-line text-dim hover:text-fg transition-colors"
+            title="Open the in-browser Python compiler"
+          >
+            Compiler
+          </Link>
           <span
             className="flex items-center gap-1.5 font-mono text-[11px] border px-2 py-0.5 rounded-lg"
             style={{

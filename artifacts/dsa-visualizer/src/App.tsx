@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Switch, Route, Router as WouterRouter } from "wouter";
 import { MotionConfig } from "framer-motion";
 import { Toaster } from "sonner";
@@ -8,6 +8,11 @@ import { VisualizerPage } from "@/pages/VisualizerPage";
 import { useHistory } from "@/hooks/useHistory";
 import { computeStats } from "@/hooks/useStats";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+
+// Lazy: CodeMirror + the Pyodide worker stay out of the main bundle.
+const CompilerPage = lazy(() =>
+  import("./pages/CompilerPage").then((m) => ({ default: m.CompilerPage })),
+);
 
 function NotFound() {
   return (
@@ -47,6 +52,23 @@ function App() {
           <Route
             path="/visualize"
             component={() => <VisualizerPage result={result} stats={stats} />}
+          />
+          <Route
+            path="/compiler"
+            component={() => (
+              <Suspense
+                fallback={
+                  <div
+                    className="min-h-screen flex items-center justify-center font-mono text-xs"
+                    style={{ background: "var(--ink)", color: "var(--dim)" }}
+                  >
+                    loading compiler…
+                  </div>
+                }
+              >
+                <CompilerPage />
+              </Suspense>
+            )}
           />
           <Route component={NotFound} />
           </Switch>
