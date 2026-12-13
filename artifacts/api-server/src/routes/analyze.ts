@@ -4,7 +4,7 @@ import { createHash } from "crypto";
 
 const router = Router();
 
-const MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"] as const;
+const MODELS = ["qwen/qwen3.8-27b", "allam-2-7b"] as const;
 
 interface CacheEntry {
   result: unknown;
@@ -238,7 +238,7 @@ router.post("/explain-step", async (req, res) => {
 
   try {
     const resp = await client.chat.completions.create({
-      model: "llama-3.1-8b-instant",
+      model: "qwen/qwen3.8-27b",
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: `Pattern: ${safePattern}\nStep: ${stepDescription}\n\nRe-explain this step in a ${safeMode === "simpler" ? "simpler, beginner-friendly" : "more technical and precise"} way.` },
@@ -296,7 +296,7 @@ Question: ${question}`;
   const client = new OpenAI({ apiKey, baseURL: "https://api.groq.com/openai/v1" });
   try {
     const resp = await client.chat.completions.create({
-      model: "llama-3.1-8b-instant",
+      model: "qwen/qwen3.8-27b",
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
@@ -351,7 +351,7 @@ Use the URL slug to identify the problem. Include: problem title, description, i
   const client = new OpenAI({ apiKey, baseURL: "https://api.groq.com/openai/v1" });
   try {
     const resp = await client.chat.completions.create({
-      model: "llama-3.1-8b-instant",
+      model: "qwen/qwen3.8-27b",
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: `Extract problem from URL: ${url.trim()}` },
