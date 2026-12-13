@@ -6,6 +6,7 @@ Paste a DSA problem (or load one from the example bank), and the app produces an
 
 - **Analyze page** (`/`): paste a problem (title, description, examples) or extract it from a LeetCode/HackerRank URL; example bank with search/filter; recent sessions (streak/xp/solved stats).
 - **Visualizer page** (`/visualize`): step timeline (play/pause, prev/next, reset), per-step full state snapshots of all data structures, code panels (Python/Java/C++), variable tracking, bookmarks, notes, recall mode, step re-explain (simpler/technical), step chat, PNG export.
+- **Compiler page** (`/compiler`, lazy-loaded): in-browser Python playground powered by Pyodide 0.29.3 in a Web Worker — no code ever runs on the API server. CodeMirror editor (token syntax theme, font/tab settings), stdin tab feeding `input()`, starter templates (Hello world, Two Sum, Read input), debounced localStorage autosave, streamed output with Copy/Clear, red gutter marker on the error line with traceback click-to-jump, 10s timeout and Stop via worker restart. The visualizer's Python code panel can hand its code over via **Open in compiler**.
 - **API server** (`artifacts/api-server`, Express 5): `POST /api/analyze` (Groq, with model fallback + caching), `POST /api/explain-step`, `POST /api/step-chat`, `POST /api/extract-problem`, `GET /api/healthz`.
 - Client validates the AI response against a Zod schema before rendering.
 
@@ -13,7 +14,7 @@ Paste a DSA problem (or load one from the example bank), and the app produces an
 
 - pnpm workspaces, Node.js 24, TypeScript 5.9
 - API: Express 5, OpenAI SDK (Groq), pino logging
-- Web: Vite 7, React 19, wouter (routing), Tailwind CSS v4, shadcn-style UI components, framer-motion, recharts
+- Web: Vite 7, React 19, wouter (routing), Tailwind CSS v4, shadcn-style UI components, framer-motion, recharts, CodeMirror 6 + Pyodide 0.29.3 (CDN, lazy `/compiler` route only)
 - Codegen (optional): Orval from the OpenAPI spec
 
 ## Dependencies
@@ -29,7 +30,7 @@ The main dependencies in use include:
 ## Repo map
 
 - `artifacts/api-server` — Express API (routes in `src/routes/`, bundled to `dist/` with esbuild)
-- `artifacts/dsa-visualizer` — Vite React SPA (pages in `src/pages/`, components in `src/components/`, AI client in `src/lib/ai/`)
+- `artifacts/dsa-visualizer` — Vite React SPA (pages in `src/pages/`, shared header in `src/components/layout/`, compiler in `src/components/compiler/` + `src/lib/compiler/`, AI client in `src/lib/ai/`)
 - `lib/api-zod`, `lib/api-spec`, `lib/api-client-react` — generated Zod schemas / OpenAPI client
 - `lib/db` — Drizzle schema (not required for the visualizer run)
 - `scripts` — workspace helper
@@ -105,6 +106,7 @@ To test the 429 path locally: start the API with `$env:ANALYZE_RATE_PER_MIN='2'`
 - **Startup & logging:** the API refuses to start without `GROQ_API_KEY`. Request logs include id, route, status, latency, and model — never the API key or full problem text.
 - **Client resilience:** React error boundary with a back-to-home fallback; online/offline banner (Analyze disabled while offline); header API status pill polling `GET /api/healthz`; "waking up server…" hint if the first request takes over 4s; 2s cooldown against double submits; distinct messages for 429, 400/413, 504 timeout, network failures, and invalid AI responses.
 - **Health check:** `GET /api/healthz` → `{ "status": "ok" }`.
+- **Compiler (client-only):** Python executes in a Web Worker via Pyodide 0.29.3 loaded from jsDelivr — nothing runs on the API server. The shared header (`AppHeader`) polls `/api/healthz` for its API status dot on every page.
 
 ## Notes / gotchas
 
@@ -112,3 +114,4 @@ To test the 429 path locally: start the API with `$env:ANALYZE_RATE_PER_MIN='2'`
 - The Groq model list in `artifacts/api-server/src/routes/analyze.ts` (`MODELS`) and the hardcoded model in the explain/step-chat handlers may need updating if your Groq key has access to different models.
 - The API server caches analyze responses for 48h and explain/step-chat responses for 24h.
 - **Usage heatmap (local tooling):** third-party `oc-stats` only understands the OpenCode V1 DB schema, so on OpenCode V2 it shows stale data (V2 support is still an unmerged upstream PR). For a live V2 heatmap use `oc-heatmap`, which reads `session_v2` / `session_message` from `~/.local/share/opencode/opencode.db` and opens a 365-day activity page in the browser.
+- **Compiler limitations:** no pip and no network from user code — only Pyodide's bundled stdlib is available (extra packages would need on-demand loading); execution is single-threaded with a 10s timeout (Stop/timeout restarts the worker) and output capped at ~200KB. First load downloads Pyodide from jsDelivr, so `/compiler` needs internet once — offline/CDN-blocked shows a Retry failure state instead of running.
