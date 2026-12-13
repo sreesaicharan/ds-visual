@@ -29,8 +29,28 @@ function NotFound() {
 
 function App() {
   const [result, setResult] = useState<AnalysisResult | null>(null);
-  const { history, addToHistory, removeFromHistory } = useHistory();
+  const { history, addToHistory, removeFromHistory, updateEntryApproaches } = useHistory();
   const stats = computeStats(history);
+
+  const [currentEntryId, setCurrentEntryId] = useState<string | null>(null);
+  const [currentProblemText, setCurrentProblemText] = useState<string | undefined>(undefined);
+  const [currentApproaches, setCurrentApproaches] = useState<
+    Partial<Record<"brute" | "optimal", AnalysisResult>> | undefined
+  >(undefined);
+
+  function handleResult(
+    next: AnalysisResult,
+    meta?: {
+      entryId?: string;
+      problemText?: string;
+      approaches?: Partial<Record<"brute" | "optimal", AnalysisResult>>;
+    },
+  ) {
+    setResult(next);
+    setCurrentEntryId(meta?.entryId ?? null);
+    setCurrentProblemText(meta?.problemText);
+    setCurrentApproaches(meta?.approaches);
+  }
 
   return (
     // Shared motion config: respect the OS reduced-motion preference app-wide.
@@ -42,7 +62,7 @@ function App() {
             path="/"
             component={() => (
               <AnalyzePage
-                onResult={setResult}
+                onResult={handleResult}
                 history={history}
                 addToHistory={addToHistory}
                 removeFromHistory={removeFromHistory}
@@ -51,7 +71,17 @@ function App() {
           />
           <Route
             path="/visualize"
-            component={() => <VisualizerPage result={result} stats={stats} />}
+            component={() => (
+              <VisualizerPage
+                result={result}
+                stats={stats}
+                initialApproaches={currentApproaches}
+                problemText={currentProblemText}
+                onApproachGenerated={(approaches) => {
+                  if (currentEntryId) updateEntryApproaches(currentEntryId, approaches);
+                }}
+              />
+            )}
           />
           <Route
             path="/compiler"

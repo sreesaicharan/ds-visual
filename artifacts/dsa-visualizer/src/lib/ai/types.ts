@@ -167,6 +167,9 @@ export interface Complexity {
   time: string;
   space: string;
   explanation: string;
+  /** Phase 8: one-line reasons (optional — absent in older sessions). */
+  timeWhy?: string;
+  spaceWhy?: string;
 }
 
 export interface AnalysisResult {
@@ -183,6 +186,10 @@ export interface AnalysisResult {
   cppCode: string;
   similarProblems: SimilarProblem[];
   dryRun: DryRunStep[];
+  /** Phase 8: which approach this dry-run uses (absent in older sessions). */
+  approach?: "brute" | "optimal";
+  /** Phase 8B: present on /api/analyze-alt responses. */
+  comparison?: { keyIdea: string; tradeoff: string };
 }
 
 export class AnalysisError extends Error {

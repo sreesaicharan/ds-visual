@@ -64,12 +64,16 @@ export function MetadataPanel({ result }: Props) {
         <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
           <span className="font-mono text-sm font-bold" style={{ color: "#fff" }}>{result.pattern}</span>
           <div className="flex gap-1.5 flex-wrap">
-            <span className="font-mono border px-2 py-0.5" style={{ borderColor: "rgba(255,255,255,0.2)", color: "rgba(255,255,255,0.6)", fontSize: 10 }}>
-              T: {result.complexity.time}
-            </span>
-            <span className="font-mono border px-2 py-0.5" style={{ borderColor: "rgba(255,255,255,0.2)", color: "rgba(255,255,255,0.6)", fontSize: 10 }}>
-              S: {result.complexity.space}
-            </span>
+            {result.complexity && (
+              <>
+                <span className="font-mono border px-2 py-0.5" style={{ borderColor: "rgba(255,255,255,0.2)", color: "rgba(255,255,255,0.6)", fontSize: 10 }}>
+                  T: {result.complexity.time}
+                </span>
+                <span className="font-mono border px-2 py-0.5" style={{ borderColor: "rgba(255,255,255,0.2)", color: "rgba(255,255,255,0.6)", fontSize: 10 }}>
+                  S: {result.complexity.space}
+                </span>
+              </>
+            )}
           </div>
         </div>
         <p className="font-mono text-xs" style={{ color: "var(--dim)" }}>{result.patternExplanation}</p>
@@ -80,15 +84,19 @@ export function MetadataPanel({ result }: Props) {
       </Section>
 
       <Section icon={<Clock size={12} />} title="Complexity">
-        <div className="space-y-1.5">
-          {[["Time", result.complexity.time], ["Space", result.complexity.space]].map(([label, val]) => (
-            <div key={label} className="flex items-center gap-3">
-              <span className="font-mono text-xs w-10" style={{ color: "var(--dim)" }}>{label}</span>
-              <code className="font-mono text-xs font-bold" style={{ color: "#fff" }}>{val}</code>
-            </div>
-          ))}
-          <p className="font-mono text-xs mt-1" style={{ color: "var(--dim)" }}>{result.complexity.explanation}</p>
-        </div>
+        {result.complexity ? (
+          <div className="space-y-1.5">
+            {[["Time", result.complexity.time], ["Space", result.complexity.space]].map(([label, val]) => (
+              <div key={label} className="flex items-center gap-3">
+                <span className="font-mono text-xs w-10" style={{ color: "var(--dim)" }}>{label}</span>
+                <code className="font-mono text-xs font-bold" style={{ color: "#fff" }}>{val}</code>
+              </div>
+            ))}
+            <p className="font-mono text-xs mt-1" style={{ color: "var(--dim)" }}>{result.complexity.explanation}</p>
+          </div>
+        ) : (
+          <p className="font-mono text-xs" style={{ color: "var(--dim)" }}>Complexity wasn't recorded for this session.</p>
+        )}
       </Section>
 
       <Section icon={<Lightbulb size={12} />} title="Key Insights">

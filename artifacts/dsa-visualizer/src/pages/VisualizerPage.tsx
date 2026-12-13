@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, lazy, Suspense, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { EASE_OUT } from "@/lib/motion";
@@ -8,7 +8,7 @@ import {
   MessageSquare, Loader2, Eye, ListOrdered,
 } from "lucide-react";
 import html2canvas from "html2canvas";
-import type { AnalysisResult } from "@/lib/ai/types";
+import { AnalysisError, type AnalysisResult } from "@/lib/ai/types";
 import type { Stats } from "@/hooks/useStats";
 import { explainStep, type ExplainMode } from "@/lib/ai/explainStep";
 import { ArrayVisualizer } from "@/components/ArrayVisualizer";
@@ -24,13 +24,26 @@ import { VariablesPanel } from "@/components/VariablesPanel";
 import { StepControls } from "@/components/StepControls";
 import { MetadataPanel } from "@/components/MetadataPanel";
 import { StepChat } from "@/components/StepChat";
+import { CompareDialog } from "../components/CompareDialog";
+import { analyzeAlt } from "../lib/ai/client";
+import { toast } from "sonner";
+
+// Lazy: keeps recharts out of the main bundle until the Complexity tab renders.
+const ComplexityPanel = lazy(() =>
+  import("../components/ComplexityPanel").then((m) => ({ default: m.ComplexityPanel })),
+);
 
 type MobileTab = "visual" | "code" | "vars";
-type SideTab = "vars" | "notes" | "chat";
+type SideTab = "vars" | "notes" | "chat" | "complexity";
+
+export type Approach = "brute" | "optimal";
 
 interface Props {
   result: AnalysisResult | null;
   stats: Stats;
+  initialApproaches?: Partial<Record<Approach, AnalysisResult>>;
+  problemText?: string;
+  onApproachGenerated?: (approaches: Partial<Record<Approach, AnalysisResult>>) => void;
 }
 
 /** Desktop three-pane layout at ≥1024px; below that the columns become tabs. */
@@ -46,15 +59,26 @@ function useIsWide(minWidth = 1024) {
   return wide;
 }
 
-export function VisualizerPage({ result, stats }: Props) {
+export function VisualizerPage({
+  result: baseResult,
+  stats,
+  initialApproaches,
+  problemText,
+  onApproachGenerated,
+}: Props) {
   const [, setLocation] = useLocation();
   const isWide = useIsWide();
 
   const [currentStep, setCurrentStep] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [speedMs, setSpeedMs] = useState(1500);
-  const [annotations, setAnnotations] = useState<Record<number, string>>({});
-  const [bookmarks, setBookmarks] = useState<Set<number>>(new Set());
+  const [annotationsByApproach, setAnnotationsByApproach] = useState<
+    Record<Approach, Record<number, string>>
+  >({ brute: {}, optimal: {} });
+  const [bookmarksByApproach, setBookmarksByApproach] = useState<Record<Approach, Set<number>>>({
+    brute: new Set(),
+    optimal: new Set(),
+  });
   const [showSidebar, setShowSidebar] = useState(false);
   const [showKeys, setShowKeys] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -72,6 +96,36 @@ export function VisualizerPage({ result, stats }: Props) {
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const stepAreaRef = useRef<HTMLDivElement>(null);
+
+  /* ── Brute vs Optimal approaches (Phase 8B) ───────────── */
+  const [approaches, setApproaches] = useState<Partial<Record<Approach, AnalysisResult>>>(() => {
+    const map: Partial<Record<Approach, AnalysisResult>> = { ...(initialApproaches ?? {}) };
+    if (baseResult) {
+      const key = baseResult.approach ?? "optimal";
+      if (!map[key]) map[key] = baseResult;
+    }
+    return map;
+  });
+  const [activeApproach, setActiveApproach] = useState<Approach>(() => baseResult?.approach ?? "optimal");
+  const [loadingAlt, setLoadingAlt] = useState<Approach | null>(null);
+  const [compareOpen, setCompareOpen] = useState(false);
+
+  const approachesRef = useRef(approaches);
+  approachesRef.current = approaches;
+  const activeApproachRef = useRef(activeApproach);
+  activeApproachRef.current = activeApproach;
+
+  // Everything below reads the ACTIVE approach's result (single-view behavior).
+  const result = approaches[activeApproach] ?? baseResult;
+
+  const annotations = annotationsByApproach[activeApproach] ?? {};
+  const setAnnotations = (updater: (prev: Record<number, string>) => Record<number, string>) =>
+    setAnnotationsByApproach((prev) => ({
+      ...prev,
+      [activeApproach]: updater(prev[activeApproach] ?? {}),
+    }));
+  const bookmarks = bookmarksByApproach[activeApproach];
+
   const totalSteps = result?.dryRun.length ?? 0;
 
   // Reset recall input when step changes
@@ -151,7 +205,88 @@ export function VisualizerPage({ result, stats }: Props) {
   }
 
   function toggleBookmark(i: number) {
-    setBookmarks((prev) => { const next = new Set(prev); next.has(i) ? next.delete(i) : next.add(i); return next; });
+    setBookmarksByApproach((prev) => {
+      const next = { ...prev, [activeApproach]: new Set(prev[activeApproach]) };
+      next[activeApproach].has(i) ? next[activeApproach].delete(i) : next[activeApproach].add(i);
+      return next;
+    });
+  }
+
+  /* ── Brute vs Optimal switching/generation ────────────── */
+  function clearStepTransients() {
+    setAltExplanations({});
+    setPendingExplain(new Set());
+    setExplainModes({});
+    setSavedPredictions({});
+    setRevealedSteps(recallMode ? new Set([0]) : new Set());
+    setRecallInput("");
+  }
+
+  function switchTo(target: Approach) {
+    setActiveApproach(target);
+    setCurrentStep(0);
+    stopPlay();
+    clearStepTransients();
+  }
+
+  function problemForAlt(): string {
+    if (problemText?.trim()) return problemText;
+    const b = baseResult;
+    return b ? `${b.pattern}\n\n${b.intuition}\n\n${b.code}` : "";
+  }
+
+  async function generateApproach(target: Approach, activate: boolean): Promise<boolean> {
+    if (approachesRef.current[target]) {
+      if (activate) switchTo(target);
+      return true;
+    }
+    setLoadingAlt(target);
+    try {
+      const alt = await analyzeAlt(problemForAlt(), activeApproachRef.current);
+      const next = { ...approachesRef.current, [target]: alt };
+      approachesRef.current = next;
+      setApproaches(next);
+      onApproachGenerated?.(next);
+      if (activate) switchTo(target);
+      return true;
+    } catch (err) {
+      const description =
+        err instanceof AnalysisError && err.status === 429
+          ? `Rate limited — retry in ${err.retryAfter ?? 30}s.`
+          : err instanceof AnalysisError
+            ? err.message
+            : "Couldn't generate that approach.";
+      toast.error(`Couldn't generate the ${target} approach`, {
+        description,
+        action: {
+          label: "Retry",
+          onClick: () => {
+            void generateApproach(target, activate);
+          },
+        },
+      });
+      return false;
+    } finally {
+      setLoadingAlt(null);
+    }
+  }
+
+  function handleSwitchApproach(target: Approach) {
+    if (loadingAlt || target === activeApproach) return;
+    if (approachesRef.current[target]) switchTo(target);
+    else void generateApproach(target, true);
+  }
+
+  function handleSegmentKey(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    const tabs = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
+    const idx = tabs.indexOf(document.activeElement as HTMLElement);
+    const dir = e.key === "ArrowRight" ? 1 : -1;
+    const next = tabs[(idx + dir + tabs.length) % tabs.length];
+    if (!next) return;
+    next.focus();
+    handleSwitchApproach(next.id === "approach-tab-brute" ? "brute" : "optimal");
   }
 
   /* ── Recall helpers ─────────────────────────────────── */
@@ -289,7 +424,18 @@ export function VisualizerPage({ result, stats }: Props) {
           </span>
         </div>
 
-        {isStepRevealed ? (
+        {loadingAlt ? (
+          <div className="flex-1 flex flex-col items-center justify-center gap-3 min-h-0" aria-busy="true">
+            <p className="font-mono text-xs" style={{ color: "var(--dim)" }}>
+              Generating {loadingAlt} approach…
+            </p>
+            <div className="flex gap-2" aria-hidden="true">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="w-12 h-12 border border-line rounded animate-pulse" />
+              ))}
+            </div>
+          </div>
+        ) : isStepRevealed ? (
           <div className="flex-1 flex items-center justify-center overflow-x-auto min-h-0">
             <div className="flex flex-col gap-4">
               {(state.arrays?.length ?? 0) > 0 && (
@@ -455,6 +601,7 @@ export function VisualizerPage({ result, stats }: Props) {
     { id: "vars", label: "Variables" },
     { id: "notes", label: "Notes" },
     { id: "chat", label: "Chat" },
+    { id: "complexity", label: "Complexity" },
   ];
 
   const SidePanel = (
@@ -541,6 +688,27 @@ export function VisualizerPage({ result, stats }: Props) {
           stepNumber={currentStep + 1}
         />
       </div>
+
+      {/* Complexity */}
+      <div className={sideTab === "complexity" ? "flex-1 overflow-y-auto p-3 min-h-0" : "hidden"}>
+        <Suspense
+          fallback={
+            <p className="font-mono text-xs" style={{ color: "var(--dim)" }}>
+              loading complexity…
+            </p>
+          }
+        >
+          <ComplexityPanel
+            complexity={result.complexity}
+            stepNumber={currentStep + 1}
+            stepTotal={totalSteps}
+            bruteTime={approaches.brute?.complexity?.time}
+            optimalTime={approaches.optimal?.complexity?.time}
+            onCompare={() => setCompareOpen(true)}
+            onReanalyze={() => setLocation("/")}
+          />
+        </Suspense>
+      </div>
     </div>
   );
 
@@ -556,13 +724,62 @@ export function VisualizerPage({ result, stats }: Props) {
         title={result.pattern}
         right={
           <>
+            {/* Brute vs Optimal */}
+            <div
+              role="tablist"
+              aria-label="Approach"
+              onKeyDown={handleSegmentKey}
+              className="flex items-center border border-line rounded-lg overflow-hidden flex-shrink-0"
+            >
+              {(["brute", "optimal"] as Approach[]).map((a) => {
+                const isActive = activeApproach === a;
+                const exists = !!approaches[a];
+                return (
+                  <button
+                    key={a}
+                    id={`approach-tab-${a}`}
+                    role="tab"
+                    aria-selected={isActive}
+                    aria-label={a === "brute" ? "Brute force approach" : "Optimal approach"}
+                    disabled={!!loadingAlt}
+                    onClick={() => handleSwitchApproach(a)}
+                    className="flex items-center gap-1.5 px-2.5 py-1 font-mono text-[11px] transition-colors disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-acid"
+                    style={{
+                      background: isActive ? (a === "brute" ? "var(--brute)" : "var(--acid)") : "transparent",
+                      color: isActive ? "var(--ink)" : "var(--dim)",
+                      fontWeight: isActive ? 700 : 400,
+                    }}
+                  >
+                    {exists && !isActive && (
+                      <span
+                        className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                        style={{ background: a === "brute" ? "var(--brute)" : "var(--acid)" }}
+                      />
+                    )}
+                    {a === "brute" ? (
+                      <>
+                        <span className="approach-full">Brute force</span>
+                        <span className="approach-short">Brute</span>
+                      </>
+                    ) : (
+                      "Optimal"
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
             {/* Complexity pills */}
-            <span className="hidden md:inline flex-shrink-0 font-mono text-[11px] border border-line px-2 py-0.5 rounded-lg" style={{ color: "var(--dim)" }}>
-              T:{result.complexity.time}
-            </span>
-            <span className="hidden lg:inline flex-shrink-0 font-mono text-[11px] border border-line px-2 py-0.5 rounded-lg" style={{ color: "var(--dim)" }}>
-              S:{result.complexity.space}
-            </span>
+            {result.complexity && (
+              <>
+                <span className="hidden md:inline flex-shrink-0 font-mono text-[11px] border border-line px-2 py-0.5 rounded-lg" style={{ color: "var(--dim)" }}>
+                  T:{result.complexity.time}
+                </span>
+                <span className="hidden lg:inline flex-shrink-0 font-mono text-[11px] border border-line px-2 py-0.5 rounded-lg" style={{ color: "var(--dim)" }}>
+                  S:{result.complexity.space}
+                </span>
+              </>
+            )}
 
             {/* Recall toggle */}
             <button
@@ -745,6 +962,13 @@ export function VisualizerPage({ result, stats }: Props) {
         onSpeedChange={(ms) => setSpeedMs(ms)}
         onJump={handleJump}
         onToggleBookmark={toggleBookmark}
+      />
+
+      <CompareDialog
+        open={compareOpen}
+        onOpenChange={setCompareOpen}
+        brute={approaches.brute}
+        optimal={approaches.optimal}
       />
 
       {/* ── Details drawer ───────────────────────────────── */}

@@ -99,9 +99,16 @@ function describeAnalyzeError(err: unknown): string {
 type InputMode = "text" | "url";
 
 interface Props {
-  onResult: (result: AnalysisResult) => void;
+  onResult: (
+    result: AnalysisResult,
+    meta?: {
+      entryId?: string;
+      problemText?: string;
+      approaches?: Partial<Record<"brute" | "optimal", AnalysisResult>>;
+    },
+  ) => void;
   history: HistoryEntry[];
-  addToHistory: (result: AnalysisResult, problemText: string) => void;
+  addToHistory: (result: AnalysisResult, problemText: string) => string;
   removeFromHistory: (id: string) => void;
 }
 
@@ -203,8 +210,8 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
     const slowTimer = window.setTimeout(() => setSlowRequest(true), 4000);
     try {
       const result = await analyzeProblem(problemText);
-      addToHistory(result, problemText);
-      onResult(result);
+      const entryId = addToHistory(result, problemText);
+      onResult(result, { entryId, problemText });
       setLocation("/visualize");
     } catch (err) {
       setStage(0);
@@ -710,7 +717,7 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
                     className="panel p-3 cursor-pointer group transition-colors hover:border-line-strong"
-                    onClick={() => { onResult(entry.result); setLocation("/visualize"); }}
+                    onClick={() => { onResult(entry.result, { entryId: entry.id, problemText: entry.problemText, approaches: entry.approaches }); setLocation("/visualize"); }}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <p className="text-sm font-medium truncate" style={{ color: "var(--fg)" }}>

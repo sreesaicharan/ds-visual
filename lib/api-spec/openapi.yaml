@@ -24,6 +24,60 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /analyze:
+    post:
+      operationId: analyzeProblem
+      tags: [analysis]
+      summary: Analyze a problem into a dry-run
+      description: Returns the (optimal) approach dry-run. Rate limited to 10/min per IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyzeRequest"
+      responses:
+        "200":
+          description: Analysis result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyzeResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "504":
+          $ref: "#/components/responses/Timeout"
+  /analyze-alt:
+    post:
+      operationId: analyzeAltApproach
+      tags: [analysis]
+      summary: Analyze the opposite approach (brute vs optimal)
+      description: Returns the opposite approach in the same schema as /analyze, plus an optional comparison. Rate limited to 10/min per IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyzeAltRequest"
+      responses:
+        "200":
+          description: Alternate-approach analysis result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyzeResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "504":
+          $ref: "#/components/responses/Timeout"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +87,88 @@ components:
           type: string
       required:
         - status
+    AnalyzeRequest:
+      type: object
+      properties:
+        problemText:
+          type: string
+          maxLength: 8000
+      required:
+        - problemText
+    AnalyzeAltRequest:
+      type: object
+      properties:
+        problem:
+          type: string
+          maxLength: 8000
+        currentApproach:
+          type: string
+          enum: [brute, optimal]
+      required:
+        - problem
+        - currentApproach
+    AnalysisResult:
+      type: object
+      additionalProperties: true
+      properties:
+        approach:
+          type: string
+          enum: [brute, optimal]
+        comparison:
+          type: object
+          additionalProperties: true
+          properties:
+            keyIdea:
+              type: string
+            tradeoff:
+              type: string
+    AnalyzeResponse:
+      type: object
+      properties:
+        result:
+          $ref: "#/components/schemas/AnalysisResult"
+        cached:
+          type: boolean
+        model:
+          type: string
+      required:
+        - result
+    ErrorBody:
+      type: object
+      properties:
+        error:
+          type: string
+        retryAfter:
+          type: number
+      required:
+        - error
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorBody"
+    RateLimited:
+      description: Rate limited (see Retry-After header)
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorBody"
+    BadGateway:
+      description: AI upstream error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorBody"
+    Timeout:
+      description: AI request timed out
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorBody"
 

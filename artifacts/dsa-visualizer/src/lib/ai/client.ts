@@ -177,6 +177,9 @@ const complexitySchema = z.object({
   time: anyStr,
   space: anyStr,
   explanation: anyStr,
+  // Phase 8 (optional — absent in older cached results)
+  timeWhy: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
+  spaceWhy: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
 });
 
 const analysisResultSchema = z.object({
@@ -200,6 +203,15 @@ const analysisResultSchema = z.object({
     }))
   ),
   dryRun: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(dryRunStepSchema)),
+  // Phase 8 (optional — absent in older cached results)
+  approach: z
+    .any()
+    .transform((v) => (v === "brute" || v === "optimal" ? v : undefined))
+    .optional(),
+  comparison: z
+    .any()
+    .transform((v) => (v && typeof v === "object" ? v : undefined))
+    .pipe(z.object({ keyIdea: anyStr, tradeoff: anyStr }).optional()),
 });
 
 // ── localStorage result cache (checked before the API, capped at 20) ──────
@@ -240,8 +252,7 @@ function writeAnalysisCache(cache: Record<string, AnalysisCacheEntry>): void {
   }
 }
 
-function getCachedAnalysis(problemText: string): AnalysisResult | undefined {
-  const key = hashProblemText(problemText);
+function getCachedByKey(key: string): AnalysisResult | undefined {
   const cache = readAnalysisCache();
   const entry = cache[key];
   if (!entry) return undefined;
@@ -256,9 +267,9 @@ function getCachedAnalysis(problemText: string): AnalysisResult | undefined {
   return validation.data;
 }
 
-function setCachedAnalysis(problemText: string, result: AnalysisResult): void {
+function setCachedByKey(key: string, result: AnalysisResult): void {
   const cache = readAnalysisCache();
-  cache[hashProblemText(problemText)] = { ts: Date.now(), result };
+  cache[key] = { ts: Date.now(), result };
   const keys = Object.keys(cache).sort((a, b) => cache[a].ts - cache[b].ts);
   while (keys.length > ANALYSIS_CACHE_MAX) {
     const oldest = keys.shift();
@@ -276,16 +287,13 @@ function retryAfterFromResponse(response: Response, bodyRetryAfter?: number): nu
 }
 
 // ── Public API ─────────────────────────────────────────────────────────────
-export async function analyzeProblem(problemText: string): Promise<AnalysisResult> {
-  const cached = getCachedAnalysis(problemText);
-  if (cached) return cached;
-
+async function fetchValidatedAnalysis(path: string, body: unknown): Promise<AnalysisResult> {
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}/api/analyze`, {
+    response = await fetch(`${API_BASE_URL}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ problemText }),
+      body: JSON.stringify(body),
     });
   } catch (err) {
     throw new AnalysisError(
@@ -295,9 +303,9 @@ export async function analyzeProblem(problemText: string): Promise<AnalysisResul
     );
   }
 
-  let body: { result?: unknown; error?: string; retryAfter?: number };
+  let parsedBody: { result?: unknown; error?: string; retryAfter?: number };
   try {
-    body = await response.json();
+    parsedBody = await response.json();
   } catch {
     throw new AnalysisError(
       `Server returned an unreadable response (HTTP ${response.status}).`,
@@ -307,7 +315,7 @@ export async function analyzeProblem(problemText: string): Promise<AnalysisResul
   }
 
   if (!response.ok) {
-    const retryAfter = retryAfterFromResponse(response, body.retryAfter);
+    const retryAfter = retryAfterFromResponse(response, parsedBody.retryAfter);
     const code =
       response.status === 429 ? "rate_limited" : response.status === 504 ? "timeout" : undefined;
     const message =
@@ -315,11 +323,11 @@ export async function analyzeProblem(problemText: string): Promise<AnalysisResul
         ? "Too many requests — the server is rate limiting. Try again shortly."
         : response.status === 504
           ? "The AI request timed out. Please try again."
-          : (body.error ?? `Server error: HTTP ${response.status}`);
+          : (parsedBody.error ?? `Server error: HTTP ${response.status}`);
     throw new AnalysisError(message, undefined, { status: response.status, retryAfter, code });
   }
 
-  const validation = analysisResultSchema.safeParse(body.result);
+  const validation = analysisResultSchema.safeParse(parsedBody.result);
   if (!validation.success) {
     throw new AnalysisError(
       `AI response has an unexpected structure: ${validation.error.issues.map((i) => i.message).join(", ")}. Please try again.`,
@@ -328,6 +336,30 @@ export async function analyzeProblem(problemText: string): Promise<AnalysisResul
     );
   }
 
-  setCachedAnalysis(problemText, validation.data);
   return validation.data;
+}
+
+export async function analyzeProblem(problemText: string): Promise<AnalysisResult> {
+  const cacheKey = hashProblemText(problemText);
+  const cached = getCachedByKey(cacheKey);
+  if (cached) return cached;
+
+  const result = await fetchValidatedAnalysis("/api/analyze", { problemText });
+  setCachedByKey(cacheKey, result);
+  return result;
+}
+
+/** Phase 8B: generate the opposite approach (brute ↔ optimal) for a problem. */
+export async function analyzeAlt(
+  problem: string,
+  currentApproach: "brute" | "optimal",
+): Promise<AnalysisResult> {
+  const target = currentApproach === "optimal" ? "brute" : "optimal";
+  const cacheKey = `alt:${hashProblemText(problem)}:${target}`;
+  const cached = getCachedByKey(cacheKey);
+  if (cached) return cached;
+
+  const result = await fetchValidatedAnalysis("/api/analyze-alt", { problem, currentApproach });
+  setCachedByKey(cacheKey, result);
+  return result;
 }

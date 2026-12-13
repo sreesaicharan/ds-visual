@@ -36,7 +36,8 @@ function sweep(now: number): void {
 }
 
 export const apiRateLimit: RequestHandler = (req, res, next) => {
-  const isAnalyze = req.path === "/analyze" || req.path.startsWith("/analyze/");
+  const isAnalyze =
+    req.path === "/analyze" || req.path.startsWith("/analyze/") || req.path === "/analyze-alt";
   const limit = isAnalyze ? LIMITS.analyze : LIMITS.default;
   const key = `${isAnalyze ? "analyze" : "default"}:${req.ip ?? req.socket.remoteAddress ?? "unknown"}`;
   const now = Date.now();

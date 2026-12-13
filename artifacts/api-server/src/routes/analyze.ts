@@ -167,6 +167,55 @@ function sendUpstreamError(res: Response, err: unknown, prefix = "AI API error")
   res.status(502).json({ error: `${prefix}: ${detail}` });
 }
 
+async function callModelWithFallback(
+  client: OpenAI,
+  systemPrompt: string,
+  userPrompt: string,
+  warn: (model: string, err: unknown) => void,
+): Promise<{ text: string; model: string }> {
+  async function callOnce(model: string): Promise<string> {
+    return groqText(client, {
+      model,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+      response_format: { type: "json_object" },
+      temperature: 0.2,
+    });
+  }
+
+  // Retry once on 5xx/network errors only; 429/timeout/other fail fast.
+  async function callWithRetry(model: string): Promise<string> {
+    try {
+      return await callOnce(model);
+    } catch (err) {
+      if (isRateLimitError(err) || isTimeoutError(err) || !isTransientError(err)) throw err;
+      return callOnce(model);
+    }
+  }
+
+  let lastErr: unknown;
+  let rateRetryAfter: number | undefined;
+  let sawRateLimit = false;
+  for (const model of MODELS) {
+    try {
+      const text = await callWithRetry(model);
+      return { text, model };
+    } catch (err) {
+      lastErr = err;
+      if (isTimeoutError(err)) throw new UpstreamError(504, "Groq request timed out after 45s");
+      if (isRateLimitError(err)) {
+        sawRateLimit = true;
+        rateRetryAfter = retryAfterOf(err) ?? rateRetryAfter;
+      }
+      warn(model, err);
+    }
+  }
+  if (sawRateLimit) throw new UpstreamError(429, "Groq rate limit on all models", rateRetryAfter);
+  throw lastErr;
+}
+
 const SYSTEM_PROMPT = `You are a DSA (Data Structures and Algorithms) expert. Analyze a programming problem and produce a structured dry-run of the algorithm.
 
 Respond with ONLY valid JSON matching this exact schema (no markdown, no code fences):
@@ -175,7 +224,8 @@ Respond with ONLY valid JSON matching this exact schema (no markdown, no code fe
   "pattern": "string — algorithm pattern name",
   "patternExplanation": "string — 2–3 sentences on when this pattern applies",
   "intuition": "string — 2–3 sentences on the core insight",
-  "complexity": { "time": "string", "space": "string", "explanation": "string" },
+  "complexity": { "time": "string — Big-O in plain text like O(n log n)", "space": "string — Big-O in plain text", "explanation": "string", "timeWhy": "string — why this time, under 12 words", "spaceWhy": "string — why this space, under 12 words" },
+  "approach": "brute|optimal — which approach this dry-run uses",
   "keyInsights": ["3–5 key observations"],
   "commonMistakes": ["2–4 common errors"],
   "edgeCases": ["2–4 edge cases"],
@@ -218,6 +268,7 @@ Rules:
 - Queues: items[0] is front. lastAction = "enqueue" or "dequeue".
 - Node/cell ids must be stable across ALL steps.
 - similarProblems: 3 problems with same or related pattern.
+- approach: "optimal" for the intended efficient solution ("brute" only when showing the naive one). Big-O strings are plain text like "O(n log n)"; timeWhy/spaceWhy are under 12 words each.
 - Return ONLY the JSON object. Nothing else.`;
 
 function buildUserPrompt(problemText: string): string {
@@ -268,50 +319,13 @@ router.post("/analyze", async (req, res) => {
 
   const client = new OpenAI({ apiKey, baseURL: "https://api.groq.com/openai/v1" });
 
-  async function callModelOnce(model: string, prompt: string): Promise<string> {
-    return groqText(client, {
-      model,
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: prompt },
-      ],
-      response_format: { type: "json_object" },
-      temperature: 0.2,
-    });
-  }
-
-  // Retry once on 5xx/network errors only; 429/timeout/other fail fast.
-  async function callModel(model: string, prompt: string): Promise<string> {
-    try {
-      return await callModelOnce(model, prompt);
-    } catch (err) {
-      if (isRateLimitError(err) || isTimeoutError(err) || !isTransientError(err)) throw err;
-      return callModelOnce(model, prompt);
-    }
-  }
-
   async function callWithFallback(prompt: string): Promise<{ text: string; model: string }> {
-    let lastErr: unknown;
-    let rateRetryAfter: number | undefined;
-    let sawRateLimit = false;
-    for (const model of MODELS) {
-      try {
-        const text = await callModel(model, prompt);
-        return { text, model };
-      } catch (err) {
-        lastErr = err;
-        if (isTimeoutError(err)) throw new UpstreamError(504, "Groq request timed out after 45s");
-        if (isRateLimitError(err)) {
-          sawRateLimit = true;
-          rateRetryAfter = retryAfterOf(err) ?? rateRetryAfter;
-          req.log.warn({ model, err: errInfo(err) }, "analyze: 429 on model, trying fallback");
-          continue;
-        }
-        req.log.warn({ model, err: errInfo(err) }, "analyze: model failed, trying fallback");
-      }
-    }
-    if (sawRateLimit) throw new UpstreamError(429, "Groq rate limit on all models", rateRetryAfter);
-    throw lastErr;
+    return callModelWithFallback(client, SYSTEM_PROMPT, prompt, (model, err) =>
+      req.log.warn(
+        { model, err: errInfo(err) },
+        isRateLimitError(err) ? "analyze: 429 on model, trying fallback" : "analyze: model failed, trying fallback",
+      ),
+    );
   }
 
   async function doAnalyze(): Promise<{ parsed: unknown; model: string }> {
@@ -351,6 +365,87 @@ router.post("/analyze", async (req, res) => {
     res.json({ result: parsed, cached: false, model });
   } catch (err) {
     req.log.error({ err: errInfo(err) }, "analyze: failed");
+    sendUpstreamError(res, err);
+  }
+});
+
+// ── /api/analyze-alt ─────────────────────────────────────────────────────────
+// Returns the OPPOSITE approach (brute ↔ optimal) for a problem, in the same
+// response schema as /api/analyze — plus a `comparison` pair inside the result.
+router.post("/analyze-alt", async (req, res) => {
+  const apiKey = process.env["GROQ_API_KEY"] ?? process.env["VITE_GROQ_API_KEY"];
+  if (!apiKey) { res.status(500).json({ error: "GROQ_API_KEY is not configured on the server." }); return; }
+
+  const { problem, currentApproach } = req.body as { problem?: unknown; currentApproach?: unknown };
+  if (!problem || typeof problem !== "string" || !problem.trim()) {
+    res.status(400).json({ error: "problem is required and must be a non-empty string." }); return;
+  }
+  if (problem.length > 8000) {
+    res.status(400).json({ error: "Problem text is too long (max 8000 characters)." }); return;
+  }
+  if (currentApproach !== "brute" && currentApproach !== "optimal") {
+    res.status(400).json({ error: 'currentApproach must be "brute" or "optimal".' }); return;
+  }
+
+  const target = currentApproach === "optimal" ? "brute" : "optimal";
+  const key = cacheKey(`${problem}__alt__${target}`);
+  const cached = getCachedByKey(key);
+  if (cached) {
+    req.log.info({ model: cached.model }, "analyze-alt: cache hit");
+    res.locals.model = cached.model;
+    res.json({ result: cached.result, cached: true, model: cached.model });
+    return;
+  }
+
+  const client = new OpenAI({ apiKey, baseURL: "https://api.groq.com/openai/v1" });
+  const altSystemPrompt =
+    SYSTEM_PROMPT +
+    `\n\nApproach requirement: produce the ${target} approach for this problem (currently showing ${currentApproach}). ` +
+    `Set "approach" to "${target}" in the JSON. Use the intended efficient method for "optimal", or the straightforward naive method for "brute". ` +
+    `Also include "comparison": { "keyIdea": "core idea of the ${target} approach, under 12 words", "tradeoff": "one short sentence on how it trades off against the ${currentApproach} approach" }.`;
+
+  async function doAlt(): Promise<{ parsed: unknown; model: string }> {
+    const warn = (model: string, err: unknown) =>
+      req.log.warn(
+        { model, err: errInfo(err) },
+        isRateLimitError(err) ? "analyze-alt: 429 on model, trying fallback" : "analyze-alt: model failed, trying fallback",
+      );
+    const first = await callModelWithFallback(client, altSystemPrompt, buildUserPrompt(problem as string), warn);
+    let parsed: unknown;
+    let usedModel = first.model;
+    try {
+      parsed = JSON.parse(stripFences(first.text));
+    } catch {
+      const retry = await callModelWithFallback(client, altSystemPrompt, buildRetryPrompt(problem as string), warn);
+      usedModel = retry.model;
+      try {
+        parsed = JSON.parse(stripFences(retry.text));
+      } catch {
+        throw new Error("Could not parse the AI response as JSON after two attempts. Please try again.");
+      }
+    }
+    setCacheByKey(key, parsed, usedModel);
+    return { parsed, model: usedModel };
+  }
+
+  // Dedupe shares the analyze in-flight map (cache keys are distinct).
+  let promise = inFlight.get(key);
+  if (!promise) {
+    promise = doAlt();
+    inFlight.set(key, promise);
+    const cleanup = () => {
+      if (inFlight.get(key) === promise) inFlight.delete(key);
+    };
+    promise.then(cleanup, cleanup);
+  }
+
+  try {
+    const { parsed, model } = await promise;
+    res.locals.model = model;
+    req.log.info({ model }, "analyze-alt: success");
+    res.json({ result: parsed, cached: false, model });
+  } catch (err) {
+    req.log.error({ err: errInfo(err) }, "analyze-alt: failed");
     sendUpstreamError(res, err);
   }
 });

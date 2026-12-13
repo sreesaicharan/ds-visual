@@ -166,9 +166,17 @@
   }
 }
 
-/* <640px: icon-only nav */
+/* <640px: icon-only nav, short approach labels, streak hidden (no wrap) */
 @media (max-width: 639px) {
   .app-nav-label {
+    display: none;
+  }
+
+  .approach-full {
+    display: none;
+  }
+
+  .app-streak {
     display: none;
   }
 
@@ -179,5 +187,15 @@
   .app-header {
     padding: 0 8px;
     gap: 6px;
+  }
+}
+
+.approach-short {
+  display: none;
+}
+
+@media (max-width: 639px) {
+  .approach-short {
+    display: inline;
   }
 }
