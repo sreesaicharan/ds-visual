@@ -1,5 +1,10 @@
 import { motion, AnimatePresence } from "framer-motion";
 import type { ArrayState } from "@/lib/ai/types";
+import {
+  SPRING, EASE_OUT, role, roleHex, INK,
+  FLASH_RING, FLASH_RING_OFF, FLASH_TRANSITION,
+  useChangeFlash,
+} from "@/lib/motion";
 
 interface Props {
   arrayState: ArrayState;
@@ -14,6 +19,9 @@ export function ArrayVisualizer({ arrayState }: Props) {
     pointersByIndex[ptr.index].push({ name: ptr.name, color: ptr.color });
   }
 
+  // Previous-step snapshot → cells whose value changed get a ~400ms flash.
+  const flash = useChangeFlash(cells.map((c, i) => `${i}:${c.value}`));
+
   return (
     <div className="mb-2">
       <div className="font-mono text-sm mb-2 uppercase tracking-widest" style={{ color: "var(--dim)" }}>
@@ -23,6 +31,7 @@ export function ArrayVisualizer({ arrayState }: Props) {
         {cells.map((cell, idx) => {
           const ptrs = pointersByIndex[idx] ?? [];
           const isHighlighted = cell.highlighted;
+          const isFlash = flash.has(idx);
 
           return (
             <div key={idx} className="flex flex-col items-center flex-shrink-0">
@@ -32,15 +41,22 @@ export function ArrayVisualizer({ arrayState }: Props) {
               <motion.div
                 layout
                 className="w-16 h-16 flex items-center justify-center font-mono font-bold border"
-                style={{
-                  backgroundColor: isHighlighted ? "#fff" : "transparent",
-                  borderColor: isHighlighted ? "#fff" : "rgba(255,255,255,0.14)",
-                  color: isHighlighted ? "#000" : "rgba(255,255,255,0.65)",
-                  fontSize: 19,
-                  borderRadius: 1,
+                animate={{
+                  scale: isHighlighted ? 1.1 : 1,
+                  backgroundColor: isHighlighted ? roleHex.current : "rgba(255,255,255,0)",
+                  borderColor: isHighlighted ? roleHex.current : "rgba(255,255,255,0.14)",
+                  color: isHighlighted ? INK : "rgba(255,255,255,0.65)",
+                  boxShadow: isFlash ? FLASH_RING : FLASH_RING_OFF,
                 }}
-                animate={{ scale: isHighlighted ? 1.1 : 1 }}
-                transition={{ type: "spring", stiffness: 400, damping: 25 }}
+                transition={{
+                  layout: SPRING,
+                  scale: SPRING,
+                  backgroundColor: EASE_OUT,
+                  borderColor: EASE_OUT,
+                  color: EASE_OUT,
+                  boxShadow: FLASH_TRANSITION,
+                }}
+                style={{ fontSize: 19, borderRadius: 1 }}
               >
                 {String(cell.value)}
               </motion.div>
@@ -49,10 +65,13 @@ export function ArrayVisualizer({ arrayState }: Props) {
                   {ptrs.map((ptr) => (
                     <motion.div
                       key={ptr.name}
+                      // Shared layout id → the arrow glides when the pointer
+                      // moves between cells; stacking pushes siblings down.
+                      layoutId={`arr:${name}:${ptr.name}`}
                       initial={{ opacity: 0, y: -4 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -4 }}
-                      transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                      transition={{ ...SPRING, opacity: EASE_OUT }}
                       className="flex flex-col items-center"
                     >
                       <div
@@ -60,10 +79,10 @@ export function ArrayVisualizer({ arrayState }: Props) {
                         style={{
                           borderLeft: "3px solid transparent",
                           borderRight: "3px solid transparent",
-                          borderBottom: "4px solid rgba(255,255,255,0.7)",
+                          borderBottom: `4px solid ${role.pointer}`,
                         }}
                       />
-                      <span className="font-mono font-bold leading-none" style={{ color: "rgba(255,255,255,0.7)", fontSize: 9 }}>
+                      <span className="font-mono font-bold leading-none" style={{ color: role.pointer, fontSize: 9 }}>
                         {ptr.name}
                       </span>
                     </motion.div>

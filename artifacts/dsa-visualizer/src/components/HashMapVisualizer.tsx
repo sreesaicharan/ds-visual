@@ -1,5 +1,10 @@
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import type { HashMapState } from "@/lib/ai/types";
+import {
+  SPRING, EASE_OUT, roleHex, INK,
+  FLASH_RING, FLASH_RING_OFF, FLASH_TRANSITION,
+  useChangeFlash,
+} from "@/lib/motion";
 
 interface Props {
   hashMapState: HashMapState;
@@ -7,6 +12,9 @@ interface Props {
 
 export function HashMapVisualizer({ hashMapState }: Props) {
   const { name, entries } = hashMapState;
+
+  // Previous-step snapshot → entries whose value changed get a ~400ms flash.
+  const flash = useChangeFlash(entries.map((e) => `${e.key}:${e.value}`));
 
   if (entries.length === 0) {
     return (
@@ -27,29 +35,58 @@ export function HashMapVisualizer({ hashMapState }: Props) {
         {name}
       </div>
       <div className="grid gap-1" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(110px, 1fr))" }}>
-        {entries.map((entry, idx) => {
-          const isHighlighted = entry.highlighted;
-          return (
-            <motion.div
-              key={`${entry.key}-${idx}`}
-              layout
-              className="border px-2 py-1.5 font-mono text-xs"
-              style={{
-                backgroundColor: isHighlighted ? "#fff" : "rgba(255,255,255,0.03)",
-                borderColor: isHighlighted ? "#fff" : "rgba(255,255,255,0.1)",
-                color: isHighlighted ? "#000" : "rgba(255,255,255,0.7)",
-                borderRadius: 1,
-              }}
-              animate={{ scale: isHighlighted ? 1.04 : 1 }}
-              transition={{ type: "spring", stiffness: 400, damping: 25 }}
-            >
-              <div style={{ color: isHighlighted ? "rgba(0,0,0,0.5)" : "var(--dim)", fontSize: 9 }}>key</div>
-              <div className="font-bold truncate">{String(entry.key)}</div>
-              <div style={{ color: isHighlighted ? "rgba(0,0,0,0.5)" : "var(--dim)", fontSize: 9 }}>val</div>
-              <div className="truncate">{String(entry.value)}</div>
-            </motion.div>
-          );
-        })}
+        {/* Map keys are unique → stable across steps; layout glides on
+            reorder, AnimatePresence fades entries in and out. */}
+        <AnimatePresence initial={false}>
+          {entries.map((entry, idx) => {
+            const isHighlighted = entry.highlighted;
+            const isFlash = flash.has(idx);
+            return (
+              <motion.div
+                key={entry.key}
+                layout
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{
+                  opacity: 1,
+                  scale: isHighlighted ? 1.04 : 1,
+                  backgroundColor: isHighlighted ? roleHex.current : "rgba(255,255,255,0.03)",
+                  borderColor: isHighlighted ? roleHex.current : "rgba(255,255,255,0.1)",
+                  color: isHighlighted ? INK : "rgba(255,255,255,0.7)",
+                  boxShadow: isFlash ? FLASH_RING : FLASH_RING_OFF,
+                }}
+                exit={{ opacity: 0, scale: 0.96 }}
+                transition={{
+                  layout: SPRING,
+                  opacity: EASE_OUT,
+                  scale: SPRING,
+                  backgroundColor: EASE_OUT,
+                  borderColor: EASE_OUT,
+                  color: EASE_OUT,
+                  boxShadow: FLASH_TRANSITION,
+                }}
+                className="border px-2 py-1.5 font-mono text-xs"
+                style={{ borderRadius: 1 }}
+              >
+                <motion.div
+                  animate={{ color: isHighlighted ? "rgba(10,10,11,0.55)" : "#94949d" }}
+                  transition={EASE_OUT}
+                  style={{ fontSize: 9 }}
+                >
+                  key
+                </motion.div>
+                <div className="font-bold truncate">{String(entry.key)}</div>
+                <motion.div
+                  animate={{ color: isHighlighted ? "rgba(10,10,11,0.55)" : "#94949d" }}
+                  transition={EASE_OUT}
+                  style={{ fontSize: 9 }}
+                >
+                  val
+                </motion.div>
+                <div className="truncate">{String(entry.value)}</div>
+              </motion.div>
+            );
+          })}
+        </AnimatePresence>
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Switch, Route, Router as WouterRouter } from "wouter";
+import { MotionConfig } from "framer-motion";
 import { Toaster } from "sonner";
 import type { AnalysisResult } from "@/lib/ai/types";
 import { AnalyzePage } from "@/pages/AnalyzePage";
@@ -26,41 +27,44 @@ function App() {
   const stats = computeStats(history);
 
   return (
-    <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-      <Switch>
-        <Route
-          path="/"
-          component={() => (
-            <AnalyzePage
-              onResult={setResult}
-              history={history}
-              addToHistory={addToHistory}
-              removeFromHistory={removeFromHistory}
-            />
-          )}
-        />
-        <Route
-          path="/visualize"
-          component={() => <VisualizerPage result={result} stats={stats} />}
-        />
-        <Route component={NotFound} />
-      </Switch>
+    // Shared motion config: respect the OS reduced-motion preference app-wide.
+    <MotionConfig reducedMotion="user">
+      <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+        <Switch>
+          <Route
+            path="/"
+            component={() => (
+              <AnalyzePage
+                onResult={setResult}
+                history={history}
+                addToHistory={addToHistory}
+                removeFromHistory={removeFromHistory}
+              />
+            )}
+          />
+          <Route
+            path="/visualize"
+            component={() => <VisualizerPage result={result} stats={stats} />}
+          />
+          <Route component={NotFound} />
+        </Switch>
 
-      <Toaster
-        theme="dark"
-        position="bottom-right"
-        toastOptions={{
-          style: {
-            background: "var(--surface)",
-            border: "1px solid var(--line-strong)",
-            borderRadius: 10,
-            color: "var(--fg)",
-            fontFamily: "var(--app-font-mono)",
-            fontSize: 12,
-          },
-        }}
-      />
-    </WouterRouter>
+        <Toaster
+          theme="dark"
+          position="bottom-right"
+          toastOptions={{
+            style: {
+              background: "var(--surface)",
+              border: "1px solid var(--line-strong)",
+              borderRadius: 10,
+              color: "var(--fg)",
+              fontFamily: "var(--app-font-mono)",
+              fontSize: 12,
+            },
+          }}
+        />
+      </WouterRouter>
+    </MotionConfig>
   );
 }
 

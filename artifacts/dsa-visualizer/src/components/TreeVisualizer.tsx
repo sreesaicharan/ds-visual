@@ -1,5 +1,7 @@
 import { useMemo } from "react";
+import { motion } from "framer-motion";
 import type { TreeState, TreeNode } from "@/lib/ai/types";
+import { EASE_OUT, FLASH_TRANSITION, roleHex, INK, useChangeFlash } from "@/lib/motion";
 
 interface Props {
   treeState: TreeState;
@@ -40,6 +42,9 @@ export function TreeVisualizer({ treeState }: Props) {
   const nodeMap = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
   const pos = useMemo(() => computeLayout(nodes, root), [nodes, root]);
 
+  // Previous-step snapshot → nodes whose value changed get a ~400ms flash.
+  const flash = useChangeFlash(nodes.map((n) => `${n.id}:${n.value}`));
+
   const xs = Array.from(pos.values()).map((p) => p.x);
   const ys = Array.from(pos.values()).map((p) => p.y);
   const minX = Math.min(...xs, 0);
@@ -75,36 +80,67 @@ export function TreeVisualizer({ treeState }: Props) {
       <div className="border overflow-x-auto" style={{ background: "rgba(255,255,255,0.02)", borderColor: "rgba(255,255,255,0.1)" }}>
         <svg width={svgW} height={svgH} style={{ display: "block", minWidth: svgW }}>
           {edges.map((e, i) => (
-            <line
+            <motion.line
               key={i}
               x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2}
-              stroke={e.highlighted ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.15)"}
-              strokeWidth={e.highlighted ? 1.5 : 1}
+              animate={{
+                stroke: e.highlighted ? roleHex.current : "rgba(255,255,255,0.15)",
+                strokeWidth: e.highlighted ? 2 : 1,
+              }}
+              transition={EASE_OUT}
             />
           ))}
 
-          {nodes.map((node) => {
+          {nodes.map((node, idx) => {
             const p = pos.get(node.id);
             if (!p) return null;
             const cx = p.x - minX + pad;
             const cy = p.y + pad;
             const isVisited = visitedSet.has(node.id);
             const isHighlighted = node.highlighted;
-            const fill = isHighlighted ? "#fff" : isVisited ? "rgba(255,255,255,0.15)" : "rgba(255,255,255,0.04)";
-            const stroke = isHighlighted ? "#fff" : isVisited ? "rgba(255,255,255,0.4)" : "rgba(255,255,255,0.15)";
-            const textFill = isHighlighted ? "#000" : isVisited ? "rgba(255,255,255,0.8)" : "rgba(255,255,255,0.55)";
+            const isFlash = flash.has(idx);
+            const fill = isFlash
+              ? "rgba(182,255,59,0.38)"
+              : isHighlighted
+                ? roleHex.current
+                : isVisited
+                  ? "rgba(52,211,153,0.14)"
+                  : "rgba(255,255,255,0.04)";
+            const stroke = isFlash
+              ? "rgba(182,255,59,0.9)"
+              : isHighlighted
+                ? roleHex.current
+                : isVisited
+                  ? "rgba(52,211,153,0.5)"
+                  : "rgba(255,255,255,0.15)";
+            const textFill = isFlash
+              ? "rgba(255,255,255,0.85)"
+              : isHighlighted
+                ? INK
+                : isVisited
+                  ? roleHex.visited
+                  : "rgba(255,255,255,0.55)";
 
             return (
               <g key={node.id}>
-                <circle cx={cx} cy={cy} r={NODE_R} fill={fill} stroke={stroke} strokeWidth={isHighlighted ? 1.5 : 1} />
-                <text
+                <motion.circle
+                  cx={cx} cy={cy} r={NODE_R}
+                  animate={{ fill, stroke, strokeWidth: isHighlighted ? 2 : 1 }}
+                  transition={{
+                    fill: isFlash ? FLASH_TRANSITION : EASE_OUT,
+                    stroke: EASE_OUT,
+                    strokeWidth: EASE_OUT,
+                  }}
+                />
+                <motion.text
                   x={cx} y={cy + 1}
                   textAnchor="middle" dominantBaseline="middle"
-                  fontSize={12} fontFamily="monospace" fontWeight={isHighlighted ? "700" : "500"}
-                  fill={textFill}
+                  fontSize={12} fontFamily="monospace"
+                  animate={{ fill: textFill, fontWeight: isHighlighted ? 700 : 500 }}
+                  transition={{ fill: isFlash ? FLASH_TRANSITION : EASE_OUT, fontWeight: EASE_OUT }}
                 >
                   {String(node.value).slice(0, 4)}
-                </text>
+                </motion.text>
               </g>
             );
           })}

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
+import { EASE_OUT } from "@/lib/motion";
 import {
   ArrowLeft, Download, StickyNote, X, Keyboard,
   PanelRight, PanelRightClose, Code2, Layers,
@@ -250,74 +251,82 @@ export function VisualizerPage({ result, stats }: Props) {
   );
 
   /* ── Canvas (the hero) ──────────────────────────────── */
+  // Persistent across steps: structures animate in place (pointer glides,
+  // change-flashes) instead of the whole canvas remounting every step.
   const CanvasCard = (
-    <AnimatePresence mode="wait">
-      <motion.div
-        key={currentStep}
-        ref={stepAreaRef}
-        initial={{ opacity: 0, y: 4 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -4 }}
-        transition={{ duration: 0.12 }}
-        className="panel relative overflow-hidden flex-1 min-h-[260px] flex flex-col"
-      >
-        <div className="ghost-num absolute right-6 top-4 z-0 select-none pointer-events-none" style={{ opacity: 0.5 }}>
+    <motion.div
+      ref={stepAreaRef}
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={EASE_OUT}
+      className="panel relative overflow-hidden flex-1 min-h-[260px] flex flex-col"
+    >
+      {/* Ghost step number — crossfades as the step advances */}
+      <AnimatePresence initial={false}>
+        <motion.div
+          key={currentStep}
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 0.5, y: 0 }}
+          exit={{ opacity: 0, y: 8 }}
+          transition={EASE_OUT}
+          className="ghost-num absolute right-6 top-4 z-0 select-none pointer-events-none"
+        >
           {String(currentStep + 1).padStart(2, "0")}
+        </motion.div>
+      </AnimatePresence>
+
+      <div className="relative z-10 flex flex-col flex-1 p-3 sm:p-4 min-h-0">
+        <div className="flex items-center gap-2 mb-3 flex-shrink-0">
+          <span className="font-mono text-[10px] uppercase tracking-widest" style={{ color: "var(--dim)" }}>
+            state
+          </span>
+          <span
+            className="font-mono text-[10px] border border-line px-1.5 py-px rounded"
+            style={{ color: "var(--dim)" }}
+          >
+            step {currentStep + 1}/{totalSteps}
+          </span>
         </div>
 
-        <div className="relative z-10 flex flex-col flex-1 p-3 sm:p-4 min-h-0">
-          <div className="flex items-center gap-2 mb-3 flex-shrink-0">
-            <span className="font-mono text-[10px] uppercase tracking-widest" style={{ color: "var(--dim)" }}>
-              state
-            </span>
-            <span
-              className="font-mono text-[10px] border border-line px-1.5 py-px rounded"
-              style={{ color: "var(--dim)" }}
-            >
-              step {currentStep + 1}/{totalSteps}
-            </span>
+        {isStepRevealed ? (
+          <div className="flex-1 flex items-center justify-center overflow-x-auto min-h-0">
+            <div className="flex flex-col gap-4">
+              {(state.arrays?.length ?? 0) > 0 && (
+                <div className="flex flex-wrap gap-6">{state.arrays.map((arr, i) => <ArrayVisualizer key={`arr-${arr.name}-${i}`} arrayState={arr} />)}</div>
+              )}
+              {(state.hashmaps?.length ?? 0) > 0 && (
+                <div className="flex flex-wrap gap-6">{state.hashmaps.map((hm, i) => <HashMapVisualizer key={`hm-${hm.name}-${i}`} hashMapState={hm} />)}</div>
+              )}
+              {(state.linkedLists?.length ?? 0) > 0 && (
+                <div className="flex flex-col gap-4">{state.linkedLists.map((ll, i) => <LinkedListVisualizer key={`ll-${ll.name}-${i}`} listState={ll} />)}</div>
+              )}
+              {(state.trees?.length ?? 0) > 0 && (
+                <div className="flex flex-wrap gap-6">{state.trees.map((t, i) => <TreeVisualizer key={`tree-${t.name}-${i}`} treeState={t} />)}</div>
+              )}
+              {(state.graphs?.length ?? 0) > 0 && (
+                <div className="flex flex-wrap gap-6">{state.graphs.map((g, i) => <GraphVisualizer key={`graph-${g.name}-${i}`} graphState={g} />)}</div>
+              )}
+              {(state.matrices?.length ?? 0) > 0 && (
+                <div className="flex flex-wrap gap-6">{state.matrices.map((m, i) => <MatrixVisualizer key={`mat-${m.name}-${i}`} matrixState={m} />)}</div>
+              )}
+              {(state.stacks?.length ?? 0) > 0 && (
+                <div className="flex flex-wrap gap-8">{state.stacks.map((s, i) => <StackVisualizer key={`stack-${s.name}-${i}`} stackState={s} />)}</div>
+              )}
+              {(state.queues?.length ?? 0) > 0 && (
+                <div className="flex flex-col gap-4">{state.queues.map((q, i) => <QueueVisualizer key={`queue-${q.name}-${i}`} queueState={q} />)}</div>
+              )}
+            </div>
           </div>
-
-          {isStepRevealed ? (
-            <div className="flex-1 flex items-center justify-center overflow-x-auto min-h-0">
-              <div className="flex flex-col gap-4">
-                {(state.arrays?.length ?? 0) > 0 && (
-                  <div className="flex flex-wrap gap-6">{state.arrays.map((arr, i) => <ArrayVisualizer key={`arr-${arr.name}-${i}`} arrayState={arr} />)}</div>
-                )}
-                {(state.hashmaps?.length ?? 0) > 0 && (
-                  <div className="flex flex-wrap gap-6">{state.hashmaps.map((hm, i) => <HashMapVisualizer key={`hm-${hm.name}-${i}`} hashMapState={hm} />)}</div>
-                )}
-                {(state.linkedLists?.length ?? 0) > 0 && (
-                  <div className="flex flex-col gap-4">{state.linkedLists.map((ll, i) => <LinkedListVisualizer key={`ll-${ll.name}-${i}`} listState={ll} />)}</div>
-                )}
-                {(state.trees?.length ?? 0) > 0 && (
-                  <div className="flex flex-wrap gap-6">{state.trees.map((t, i) => <TreeVisualizer key={`tree-${t.name}-${i}`} treeState={t} />)}</div>
-                )}
-                {(state.graphs?.length ?? 0) > 0 && (
-                  <div className="flex flex-wrap gap-6">{state.graphs.map((g, i) => <GraphVisualizer key={`graph-${g.name}-${i}`} graphState={g} />)}</div>
-                )}
-                {(state.matrices?.length ?? 0) > 0 && (
-                  <div className="flex flex-wrap gap-6">{state.matrices.map((m, i) => <MatrixVisualizer key={`mat-${m.name}-${i}`} matrixState={m} />)}</div>
-                )}
-                {(state.stacks?.length ?? 0) > 0 && (
-                  <div className="flex flex-wrap gap-8">{state.stacks.map((s, i) => <StackVisualizer key={`stack-${s.name}-${i}`} stackState={s} />)}</div>
-                )}
-                {(state.queues?.length ?? 0) > 0 && (
-                  <div className="flex flex-col gap-4">{state.queues.map((q, i) => <QueueVisualizer key={`queue-${q.name}-${i}`} queueState={q} />)}</div>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center gap-2" style={{ color: "var(--dim)" }}>
-              <Eye size={18} />
-              <p className="font-mono text-xs text-center">
-                state hidden — predict the next step, then reveal
-              </p>
-            </div>
-          )}
-        </div>
-      </motion.div>
-    </AnimatePresence>
+        ) : (
+          <div className="flex-1 flex flex-col items-center justify-center gap-2" style={{ color: "var(--dim)" }}>
+            <Eye size={18} />
+            <p className="font-mono text-xs text-center">
+              state hidden — predict the next step, then reveal
+            </p>
+          </div>
+        )}
+      </div>
+    </motion.div>
   );
 
   /* ── Caption card (beneath the canvas) ──────────────── */
@@ -344,9 +353,16 @@ export function VisualizerPage({ result, stats }: Props) {
                 </div>
               )}
 
-              <p className="text-sm leading-relaxed" style={{ color: "var(--fg)" }}>
+              <motion.p
+                key={currentStep}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.15 }}
+                className="text-sm leading-relaxed"
+                style={{ color: "var(--fg)" }}
+              >
                 {step.description}
-              </p>
+              </motion.p>
 
               {/* Alt explanation */}
               <AnimatePresence>

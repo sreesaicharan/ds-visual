@@ -1,4 +1,10 @@
+import { motion, AnimatePresence } from "framer-motion";
 import type { MatrixState } from "@/lib/ai/types";
+import {
+  EASE_OUT, role, roleHex, INK,
+  FLASH_RING, FLASH_RING_OFF, FLASH_TRANSITION,
+  useChangeFlash,
+} from "@/lib/motion";
 
 interface Props {
   matrixState: MatrixState;
@@ -9,7 +15,6 @@ const CELL_GAP = 2;
 
 export function MatrixVisualizer({ matrixState }: Props) {
   const { name, cells, pointers } = matrixState;
-  if (!cells || cells.length === 0) return null;
 
   const pointerMap = new Map<string, { name: string }[]>();
   for (const p of pointers ?? []) {
@@ -18,7 +23,15 @@ export function MatrixVisualizer({ matrixState }: Props) {
     pointerMap.get(key)!.push({ name: p.name });
   }
 
-  const numCols = Math.max(...cells.map((row) => row.length));
+  const numCols = cells?.length ? Math.max(...cells.map((row) => row.length)) : 0;
+
+  // Previous-step snapshot → cells whose value changed get a ~400ms flash.
+  const flashKeys: string[] = [];
+  cells?.forEach((row, r) => row.forEach((cell, c) => flashKeys.push(`${r}:${c}:${cell.value}`)));
+  const flash = useChangeFlash(flashKeys);
+
+  if (!cells || cells.length === 0) return null;
+
   const gridW = numCols * (CELL_SIZE + CELL_GAP) - CELL_GAP;
 
   return (
@@ -46,41 +59,67 @@ export function MatrixVisualizer({ matrixState }: Props) {
                 const ptrs = pointerMap.get(`${r},${c}`);
                 const isHighlighted = cell.highlighted;
                 const isVisited = cell.visited;
-                const bg = isHighlighted ? "#fff" : isVisited ? "rgba(255,255,255,0.1)" : "transparent";
-                const border = isHighlighted ? "#fff" : isVisited ? "rgba(255,255,255,0.3)" : "rgba(255,255,255,0.1)";
-                const borderWidth = ptrs ? 2 : 1;
-                const borderColor = ptrs ? "rgba(255,255,255,0.6)" : border;
+                const isFlash = flash.has(r * numCols + c);
 
                 return (
-                  <div
+                  <motion.div
                     key={c}
                     className="relative flex items-center justify-center font-mono text-xs"
-                    style={{
-                      width: CELL_SIZE, height: CELL_SIZE,
-                      background: bg,
-                      border: `${borderWidth}px solid ${borderColor}`,
-                      color: isHighlighted ? "#000" : isVisited ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.5)",
+                    animate={{
+                      backgroundColor: isHighlighted ? roleHex.current : isVisited ? "rgba(52,211,153,0.12)" : "rgba(255,255,255,0)",
+                      borderColor: isHighlighted
+                        ? roleHex.current
+                        : isVisited
+                          ? "rgba(52,211,153,0.45)"
+                          : ptrs
+                            ? roleHex.pointer
+                            : "rgba(255,255,255,0.1)",
+                      borderWidth: ptrs ? 2 : 1,
+                      color: isHighlighted ? INK : isVisited ? roleHex.visited : "rgba(255,255,255,0.5)",
                       fontWeight: isHighlighted ? 700 : 400,
-                      flexShrink: 0,
+                      boxShadow: isFlash ? FLASH_RING : FLASH_RING_OFF,
                     }}
+                    transition={{
+                      backgroundColor: EASE_OUT,
+                      borderColor: EASE_OUT,
+                      borderWidth: EASE_OUT,
+                      color: EASE_OUT,
+                      fontWeight: EASE_OUT,
+                      boxShadow: FLASH_TRANSITION,
+                    }}
+                    style={{ width: CELL_SIZE, height: CELL_SIZE, flexShrink: 0 }}
                   >
                     {String(cell.value)}
-                    {ptrs && (
-                      <div className="absolute -top-5 left-1/2 -translate-x-1/2 flex gap-0.5" style={{ whiteSpace: "nowrap" }}>
-                        {ptrs.map((p) => (
-                          <span key={p.name} className="font-mono border px-0.5" style={{ background: "#fff", color: "#000", fontSize: 8, lineHeight: "14px", borderColor: "#fff" }}>
-                            {p.name}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                    <AnimatePresence>
+                      {ptrs && (
+                        <motion.div
+                          key={ptrs.map((p) => p.name).join(",")}
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0 }}
+                          transition={EASE_OUT}
+                          className="absolute -top-5 left-1/2 -translate-x-1/2 flex gap-0.5"
+                          style={{ whiteSpace: "nowrap" }}
+                        >
+                          {ptrs.map((p) => (
+                            <span
+                              key={p.name}
+                              className="font-mono border px-0.5"
+                              style={{ background: role.pointer, color: "var(--ink)", fontSize: 8, lineHeight: "14px", borderColor: role.pointer }}
+                            >
+                              {p.name}
+                            </span>
+                          ))}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </motion.div>
                 );
               })}
             </div>
           ))}
         </div>
-        <p className="font-mono mt-2" style={{ color: "rgba(255,255,255,0.18)", fontSize: 9 }}>
+        <p className="font-mono mt-2" style={{ color: "var(--dim)", fontSize: 9 }}>
           {cells.length}×{numCols}
         </p>
       </div>

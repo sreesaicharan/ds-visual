@@ -1,5 +1,7 @@
 import { useMemo } from "react";
+import { motion } from "framer-motion";
 import type { GraphState } from "@/lib/ai/types";
+import { EASE_OUT, FLASH_TRANSITION, roleHex, INK, useChangeFlash } from "@/lib/motion";
 
 interface Props {
   graphState: GraphState;
@@ -29,6 +31,9 @@ function arrowPoints(x1: number, y1: number, x2: number, y2: number, r: number) 
 export function GraphVisualizer({ graphState }: Props) {
   const { nodes, edges, visitedNodes, name, directed } = graphState;
   const visitedSet = new Set(visitedNodes);
+
+  // Previous-step snapshot → nodes whose value changed get a ~400ms flash.
+  const flash = useChangeFlash(nodes.map((n) => `${n.id}:${n.value}`));
 
   const n = nodes.length;
   const r = Math.min(140, Math.max(80, n * 22));
@@ -60,7 +65,7 @@ export function GraphVisualizer({ graphState }: Props) {
               <polygon points="0 0, 7 2.5, 0 5" fill="rgba(255,255,255,0.3)" />
             </marker>
             <marker id="arr-hl" markerWidth="7" markerHeight="5" refX="5" refY="2.5" orient="auto">
-              <polygon points="0 0, 7 2.5, 0 5" fill="#fff" />
+              <polygon points="0 0, 7 2.5, 0 5" fill={roleHex.current} />
             </marker>
           </defs>
 
@@ -75,36 +80,76 @@ export function GraphVisualizer({ graphState }: Props) {
             const midY = (from.y + to.y) / 2;
             return (
               <g key={i}>
-                <line
+                <motion.line
                   x1={isDirected ? sx : from.x} y1={isDirected ? sy : from.y}
                   x2={ex} y2={ey}
-                  stroke={isHl ? "#fff" : "rgba(255,255,255,0.18)"}
-                  strokeWidth={isHl ? 1.5 : 1}
+                  animate={{
+                    stroke: isHl ? roleHex.current : "rgba(255,255,255,0.18)",
+                    strokeWidth: isHl ? 2 : 1,
+                  }}
+                  transition={EASE_OUT}
                   markerEnd={isDirected ? (isHl ? "url(#arr-hl)" : "url(#arr)") : undefined}
                 />
                 {edge.weight != null && (
-                  <text x={midX} y={midY - 6} textAnchor="middle" fontSize={9} style={{ fill: isHl ? "#fff" : "var(--dim)" }} fontFamily="monospace">
+                  <motion.text
+                    x={midX} y={midY - 6} textAnchor="middle" fontSize={9}
+                    fontFamily="monospace"
+                    animate={{ fill: isHl ? roleHex.current : "#94949d" }}
+                    transition={EASE_OUT}
+                  >
                     {String(edge.weight)}
-                  </text>
+                  </motion.text>
                 )}
               </g>
             );
           })}
 
-          {nodes.map((node) => {
+          {nodes.map((node, idx) => {
             const p = pos.get(node.id);
             if (!p) return null;
             const isVisited = visitedSet.has(node.id);
             const isHighlighted = node.highlighted;
-            const fill = isHighlighted ? "#fff" : isVisited ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.04)";
-            const stroke = isHighlighted ? "#fff" : isVisited ? "rgba(255,255,255,0.4)" : "rgba(255,255,255,0.15)";
-            const textFill = isHighlighted ? "#000" : isVisited ? "rgba(255,255,255,0.75)" : "rgba(255,255,255,0.55)";
+            const isFlash = flash.has(idx);
+            const fill = isFlash
+              ? "rgba(182,255,59,0.38)"
+              : isHighlighted
+                ? roleHex.current
+                : isVisited
+                  ? "rgba(52,211,153,0.12)"
+                  : "rgba(255,255,255,0.04)";
+            const stroke = isFlash
+              ? "rgba(182,255,59,0.9)"
+              : isHighlighted
+                ? roleHex.current
+                : isVisited
+                  ? "rgba(52,211,153,0.5)"
+                  : "rgba(255,255,255,0.15)";
+            const textFill = isFlash
+              ? "rgba(255,255,255,0.85)"
+              : isHighlighted
+                ? INK
+                : isVisited
+                  ? roleHex.visited
+                  : "rgba(255,255,255,0.55)";
             return (
               <g key={node.id}>
-                <circle cx={p.x} cy={p.y} r={NODE_R} fill={fill} stroke={stroke} strokeWidth={isHighlighted ? 1.5 : 1} />
-                <text x={p.x} y={p.y + 1} textAnchor="middle" dominantBaseline="middle" fontSize={12} fontFamily="monospace" fontWeight={isHighlighted ? "700" : "500"} fill={textFill}>
+                <motion.circle
+                  cx={p.x} cy={p.y} r={NODE_R}
+                  animate={{ fill, stroke, strokeWidth: isHighlighted ? 2 : 1 }}
+                  transition={{
+                    fill: isFlash ? FLASH_TRANSITION : EASE_OUT,
+                    stroke: EASE_OUT,
+                    strokeWidth: EASE_OUT,
+                  }}
+                />
+                <motion.text
+                  x={p.x} y={p.y + 1} textAnchor="middle" dominantBaseline="middle"
+                  fontSize={12} fontFamily="monospace"
+                  animate={{ fill: textFill, fontWeight: isHighlighted ? 700 : 500 }}
+                  transition={{ fill: isFlash ? FLASH_TRANSITION : EASE_OUT, fontWeight: EASE_OUT }}
+                >
                   {String(node.value).slice(0, 4)}
-                </text>
+                </motion.text>
               </g>
             );
           })}
