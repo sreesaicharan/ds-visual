@@ -1,14 +1,15 @@
-import { useState, useEffect, useRef, useCallback, lazy, Suspense, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useState, useEffect, useRef, useCallback, memo, lazy, Suspense, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useLocation } from "wouter";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, LayoutGroup } from "framer-motion";
 import { EASE_OUT } from "@/lib/motion";
 import {
+  ChevronDown, ChevronRight, Columns2,
   Download, StickyNote, X, Keyboard,
   PanelRight, PanelRightClose, Code2, Layers,
   MessageSquare, Loader2, Eye, ListOrdered,
 } from "lucide-react";
 import html2canvas from "html2canvas";
-import { AnalysisError, type AnalysisResult } from "@/lib/ai/types";
+import { AnalysisError, type AnalysisResult, type StepState } from "@/lib/ai/types";
 import type { Stats } from "@/hooks/useStats";
 import { explainStep, type ExplainMode } from "@/lib/ai/explainStep";
 import { ArrayVisualizer } from "@/components/ArrayVisualizer";
@@ -27,6 +28,8 @@ import { StepChat } from "@/components/StepChat";
 import { CompareDialog } from "../components/CompareDialog";
 import { analyzeAlt } from "../lib/ai/client";
 import { toast } from "sonner";
+import { parseBigO, SEVERITY_COLORS } from "../lib/bigO";
+import { useSplitPlayback } from "../hooks/useSplitPlayback";
 
 // Lazy: keeps recharts out of the main bundle until the Complexity tab renders.
 const ComplexityPanel = lazy(() =>
@@ -59,6 +62,110 @@ function useIsWide(minWidth = 1024) {
   return wide;
 }
 
+type SplitTab = "codeA" | "codeB" | "varsA" | "varsB" | "notes" | "chat";
+
+/** Memoized canvas structures for one step — shared by single and split views. */
+function CanvasContents({ stateObj }: { stateObj: StepState }) {
+  return (
+    <div className="flex-1 flex items-center justify-center overflow-x-auto min-h-0">
+      <div className="flex flex-col gap-4">
+          {(stateObj.arrays?.length ?? 0) > 0 && (
+            <div className="flex flex-wrap gap-6">{stateObj.arrays.map((arr, i) => <ArrayVisualizer key={`arr-${arr.name}-${i}`} arrayState={arr} />)}</div>
+          )}
+          {(stateObj.hashmaps?.length ?? 0) > 0 && (
+            <div className="flex flex-wrap gap-6">{stateObj.hashmaps.map((hm, i) => <HashMapVisualizer key={`hm-${hm.name}-${i}`} hashMapState={hm} />)}</div>
+          )}
+          {(stateObj.linkedLists?.length ?? 0) > 0 && (
+            <div className="flex flex-col gap-4">{stateObj.linkedLists.map((ll, i) => <LinkedListVisualizer key={`ll-${ll.name}-${i}`} listState={ll} />)}</div>
+          )}
+          {(stateObj.trees?.length ?? 0) > 0 && (
+            <div className="flex flex-wrap gap-6">{stateObj.trees.map((t, i) => <TreeVisualizer key={`tree-${t.name}-${i}`} treeState={t} />)}</div>
+          )}
+          {(stateObj.graphs?.length ?? 0) > 0 && (
+            <div className="flex flex-wrap gap-6">{stateObj.graphs.map((g, i) => <GraphVisualizer key={`graph-${g.name}-${i}`} graphState={g} />)}</div>
+          )}
+          {(stateObj.matrices?.length ?? 0) > 0 && (
+            <div className="flex flex-wrap gap-6">{stateObj.matrices.map((m, i) => <MatrixVisualizer key={`mat-${m.name}-${i}`} matrixState={m} />)}</div>
+          )}
+          {(stateObj.stacks?.length ?? 0) > 0 && (
+            <div className="flex flex-wrap gap-8">{stateObj.stacks.map((s, i) => <StackVisualizer key={`stack-${s.name}-${i}`} stackState={s} />)}</div>
+          )}
+          {(stateObj.queues?.length ?? 0) > 0 && (
+            <div className="flex flex-col gap-4">{stateObj.queues.map((q, i) => <QueueVisualizer key={`queue-${q.name}-${i}`} queueState={q} />)}</div>
+          )}
+        </div>
+    </div>
+  );
+}
+
+const MemoCanvasContents = memo(CanvasContents);
+
+interface SplitPanelProps {
+  approach: "brute" | "optimal";
+  approachResult: AnalysisResult;
+  stepIndex: number;
+  focused: boolean;
+  onFocus: () => void;
+  doneEarly: boolean;
+  children?: ReactNode;
+}
+
+function SplitPanel({ approach, approachResult, stepIndex, focused, onFocus, doneEarly, children }: SplitPanelProps) {
+  const color = approach === "brute" ? "var(--brute)" : "var(--acid)";
+  const count = approachResult.dryRun.length;
+  const clamped = Math.min(Math.max(0, stepIndex), Math.max(0, count - 1));
+  const step = approachResult.dryRun[clamped];
+  const timeBigO = approachResult.complexity?.time ?? "—";
+  const chipColor = SEVERITY_COLORS[parseBigO(timeBigO)];
+
+  return (
+    <section
+      onClick={onFocus}
+      aria-label={`${approach} panel`}
+      className="panel flex-1 min-w-0 flex flex-col overflow-hidden"
+      style={{
+        borderTop: `2px solid ${color}`,
+        outline: focused ? `1px solid ${color}` : "none",
+        outlineOffset: -1,
+      }}
+    >
+      <header className="flex items-center gap-2 px-3 py-2 border-b border-line flex-shrink-0">
+        <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
+        <span className="font-mono text-[11px] font-bold uppercase tracking-widest" style={{ color: "var(--fg)" }}>
+          {approach === "brute" ? "Brute force" : "Optimal"}
+        </span>
+        <span
+          className="font-mono text-[10px] border px-1.5 py-px rounded flex-shrink-0"
+          style={{ color: chipColor, borderColor: chipColor }}
+        >
+          {timeBigO}
+        </span>
+        {doneEarly && (
+          <span className="font-mono text-[10px] flex-shrink-0" style={{ color: "var(--ok)" }}>
+            ✓ done in {count} steps
+          </span>
+        )}
+        <span className="ml-auto font-mono text-[11px] flex-shrink-0 tabular-nums" style={{ color: "var(--dim)" }}>
+          step {clamped + 1}/{count}
+        </span>
+      </header>
+
+      <LayoutGroup id={`split-${approach}`}>
+        <div className="flex-1 flex flex-col min-h-0 relative overflow-hidden">
+          {step && <MemoCanvasContents stateObj={step.state} />}
+        </div>
+      </LayoutGroup>
+
+      <div className="flex-shrink-0 border-t border-line px-3 py-2">
+        <p className="text-xs leading-snug line-clamp-2" style={{ color: "var(--fg)" }}>
+          {step?.description ?? ""}
+        </p>
+        {children}
+      </div>
+    </section>
+  );
+}
+
 export function VisualizerPage({
   result: baseResult,
   stats,
@@ -68,8 +175,12 @@ export function VisualizerPage({
 }: Props) {
   const [, setLocation] = useLocation();
   const isWide = useIsWide();
+  const isXL = useIsWide(1280);
 
   const [currentStep, setCurrentStep] = useState(0);
+  const [splitMode, setSplitMode] = useState(false);
+  const [splitLowerOpen, setSplitLowerOpen] = useState(false);
+  const [splitTab, setSplitTab] = useState<SplitTab>("codeA");
   const [isPlaying, setIsPlaying] = useState(false);
   const [speedMs, setSpeedMs] = useState(1500);
   const [annotationsByApproach, setAnnotationsByApproach] = useState<
@@ -128,6 +239,19 @@ export function VisualizerPage({
 
   const totalSteps = result?.dryRun.length ?? 0;
 
+  /* ── Split playback (Phase 9) ─────────────────────────── */
+  const currentStepRef = useRef(currentStep);
+  currentStepRef.current = currentStep;
+  const split = useSplitPlayback({
+    bruteCount: approaches.brute?.dryRun.length ?? 0,
+    optimalCount: approaches.optimal?.dryRun.length ?? 0,
+    playing: isPlaying && splitMode,
+    speedMs,
+    onEnd: () => setIsPlaying(false),
+  });
+  const focusedStep = split.focused === "brute" ? split.bruteStep : split.optimalStep;
+  const focusedResult: AnalysisResult | undefined = approaches[split.focused] ?? result ?? undefined;
+
   // Reset recall input when step changes
   useEffect(() => {
     if (recallMode) setRecallInput("");
@@ -140,7 +264,7 @@ export function VisualizerPage({
   }, []);
 
   useEffect(() => {
-    if (!isPlaying) return;
+    if (!isPlaying || splitMode) return;
     intervalRef.current = setInterval(() => {
       setCurrentStep((s) => {
         if (s >= totalSteps - 1) { stopPlay(); return s; }
@@ -148,18 +272,42 @@ export function VisualizerPage({
       });
     }, speedMs);
     return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
-  }, [isPlaying, speedMs, totalSteps, stopPlay]);
+  }, [isPlaying, speedMs, totalSteps, stopPlay, splitMode]);
 
   /* ── Nav ────────────────────────────────────────────── */
-  const handleNext = useCallback(() => { stopPlay(); setCurrentStep((s) => Math.min(s + 1, totalSteps - 1)); }, [stopPlay, totalSteps]);
-  const handlePrev = useCallback(() => { stopPlay(); setCurrentStep((s) => Math.max(s - 1, 0)); }, [stopPlay]);
-  const handleReset = useCallback(() => { stopPlay(); setCurrentStep(0); }, [stopPlay]);
-  const handleJump = useCallback((i: number) => { stopPlay(); setCurrentStep(i); }, [stopPlay]);
+  const handleNext = useCallback(() => {
+    if (splitMode) { split.stepBy(1); return; }
+    stopPlay(); setCurrentStep((s) => Math.min(s + 1, totalSteps - 1));
+  }, [stopPlay, totalSteps, splitMode, split]);
+  const handlePrev = useCallback(() => {
+    if (splitMode) { split.stepBy(-1); return; }
+    stopPlay(); setCurrentStep((s) => Math.max(s - 1, 0));
+  }, [stopPlay, splitMode, split]);
+  const handleReset = useCallback(() => {
+    if (splitMode) { split.resetFocused(); return; }
+    stopPlay(); setCurrentStep(0);
+  }, [stopPlay, splitMode, split]);
+  const handleJump = useCallback((i: number) => {
+    if (splitMode) { split.setFreeStep(split.focused, i); return; }
+    stopPlay(); setCurrentStep(i);
+  }, [stopPlay, splitMode, split]);
   const handlePlayPause = useCallback(() => {
     if (isPlaying) { stopPlay(); return; }
+    if (splitMode) {
+      if (split.mode === "sync") {
+        if (split.progress >= 1) split.setProgress(0);
+      } else if (
+        split.bruteStep >= (approaches.brute?.dryRun.length ?? 1) - 1 &&
+        split.optimalStep >= (approaches.optimal?.dryRun.length ?? 1) - 1
+      ) {
+        split.resetBoth();
+      }
+      setIsPlaying(true);
+      return;
+    }
     if (currentStep >= totalSteps - 1) setCurrentStep(0);
     setIsPlaying(true);
-  }, [isPlaying, stopPlay, currentStep, totalSteps]);
+  }, [isPlaying, stopPlay, currentStep, totalSteps, splitMode, split, approaches]);
 
   /* ── Keyboard ───────────────────────────────────────── */
   useEffect(() => {
@@ -170,10 +318,12 @@ export function VisualizerPage({
       if (e.key === " ") { e.preventDefault(); handlePlayPause(); }
       if (e.key === "r" || e.key === "R") handleReset();
       if (e.key === "b" || e.key === "B") toggleBookmark(currentStep);
+      if ((e.key === "s" || e.key === "S") && isXL) { void toggleSplit(); }
+      if ((e.key === "f" || e.key === "F") && splitMode) { split.toggleMode(); }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [handleNext, handlePrev, handlePlayPause, handleReset, currentStep]);
+  }, [handleNext, handlePrev, handlePlayPause, handleReset, currentStep, isXL, splitMode, split]);
 
   /* ── Export ─────────────────────────────────────────── */
   async function handleExport() {
@@ -205,9 +355,11 @@ export function VisualizerPage({
   }
 
   function toggleBookmark(i: number) {
+    const approach = splitMode ? split.focused : activeApproach;
+    const idx = splitMode ? (split.focused === "brute" ? split.bruteStep : split.optimalStep) : i;
     setBookmarksByApproach((prev) => {
-      const next = { ...prev, [activeApproach]: new Set(prev[activeApproach]) };
-      next[activeApproach].has(i) ? next[activeApproach].delete(i) : next[activeApproach].add(i);
+      const next = { ...prev, [approach]: new Set(prev[approach]) };
+      next[approach].has(idx) ? next[approach].delete(idx) : next[approach].add(idx);
       return next;
     });
   }
@@ -289,6 +441,80 @@ export function VisualizerPage({
     handleSwitchApproach(next.id === "approach-tab-brute" ? "brute" : "optimal");
   }
 
+  /* ── Split view toggle + focused re-explain (Phase 9) ── */
+  async function toggleSplit(): Promise<void> {
+    if (splitMode) {
+      exitSplit();
+      return;
+    }
+    if (!isXL) return;
+    const other: Approach = activeApproachRef.current === "brute" ? "optimal" : "brute";
+    const ok = await generateApproach(other, false);
+    if (!ok) return;
+    split.enterSplit(activeApproachRef.current, currentStepRef.current);
+    clearStepTransients();
+    setSplitMode(true);
+  }
+
+  function exitSplit() {
+    const focusedStep = split.focused === "brute" ? split.bruteStep : split.optimalStep;
+    setSplitMode(false);
+    setActiveApproach(split.focused);
+    setCurrentStep(focusedStep);
+    stopPlay();
+  }
+
+  // Auto-exit split below the xl breakpoint.
+  useEffect(() => {
+    if (splitMode && !isXL) {
+      const focusedStep = split.focused === "brute" ? split.bruteStep : split.optimalStep;
+      setSplitMode(false);
+      setActiveApproach(split.focused);
+      setCurrentStep(focusedStep);
+      stopPlay();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isXL, splitMode]);
+
+  function renderReExplain(approach: Approach) {
+    const approachResult = approaches[approach];
+    if (!approachResult) return null;
+    const stepIdx = approach === "brute" ? split.bruteStep : split.optimalStep;
+    const modeNow = explainModes[stepIdx];
+    const altText = altExplanations[stepIdx];
+    const pending = pendingExplain.has(stepIdx);
+    return (
+      <div className="mt-1.5">
+        <span className="font-mono text-[9px] uppercase tracking-widest" style={{ color: "var(--dim)" }}>
+          {approach} · re-explain
+        </span>
+        <div className="flex items-center gap-1.5 mt-1">
+          {(["simpler", "technical"] as ExplainMode[]).map((mode) => (
+            <button
+              key={mode}
+              onClick={() => void handleExplainStep(stepIdx, mode, approachResult)}
+              className="font-mono text-[10px] px-2 py-0.5 border rounded-lg transition-colors"
+              style={{
+                borderColor: modeNow === mode ? "var(--acid)" : "var(--line)",
+                color: modeNow === mode ? "var(--acid)" : "var(--dim)",
+              }}
+            >
+              {mode === "simpler" ? "↓ simpler" : "↑ technical"}
+            </button>
+          ))}
+          {pending && (
+            <Loader2 size={11} className="animate-spin" style={{ color: "var(--acid)" }} aria-hidden="true" />
+          )}
+        </div>
+        {altText && (
+          <p className="font-mono text-[11px] mt-1 leading-snug" style={{ color: "var(--fg)" }}>
+            {altText}
+          </p>
+        )}
+      </div>
+    );
+  }
+
   /* ── Recall helpers ─────────────────────────────────── */
   function toggleRecallMode() {
     if (recallMode) {
@@ -312,12 +538,12 @@ export function VisualizerPage({
   const isStepRevealed = !recallMode || revealedSteps.has(currentStep);
 
   /* ── Explain step ───────────────────────────────────── */
-  async function handleExplainStep(stepIdx: number, mode: ExplainMode) {
-    if (!result || pendingExplain.has(stepIdx)) return;
+  async function handleExplainStep(stepIdx: number, mode: ExplainMode, approachResult: AnalysisResult | null = result) {
+    if (!approachResult || pendingExplain.has(stepIdx)) return;
     setPendingExplain((p) => { const s = new Set(p); s.add(stepIdx); return s; });
     setExplainModes((p) => ({ ...p, [stepIdx]: mode }));
     try {
-      const explanation = await explainStep(result.dryRun[stepIdx].description, result.pattern, mode);
+      const explanation = await explainStep(approachResult.dryRun[stepIdx].description, approachResult.pattern, mode);
       setAltExplanations((p) => ({ ...p, [stepIdx]: explanation }));
     } catch { /* silently fail */ }
     finally { setPendingExplain((p) => { const s = new Set(p); s.delete(stepIdx); return s; }); }
@@ -436,34 +662,7 @@ export function VisualizerPage({
             </div>
           </div>
         ) : isStepRevealed ? (
-          <div className="flex-1 flex items-center justify-center overflow-x-auto min-h-0">
-            <div className="flex flex-col gap-4">
-              {(state.arrays?.length ?? 0) > 0 && (
-                <div className="flex flex-wrap gap-6">{state.arrays.map((arr, i) => <ArrayVisualizer key={`arr-${arr.name}-${i}`} arrayState={arr} />)}</div>
-              )}
-              {(state.hashmaps?.length ?? 0) > 0 && (
-                <div className="flex flex-wrap gap-6">{state.hashmaps.map((hm, i) => <HashMapVisualizer key={`hm-${hm.name}-${i}`} hashMapState={hm} />)}</div>
-              )}
-              {(state.linkedLists?.length ?? 0) > 0 && (
-                <div className="flex flex-col gap-4">{state.linkedLists.map((ll, i) => <LinkedListVisualizer key={`ll-${ll.name}-${i}`} listState={ll} />)}</div>
-              )}
-              {(state.trees?.length ?? 0) > 0 && (
-                <div className="flex flex-wrap gap-6">{state.trees.map((t, i) => <TreeVisualizer key={`tree-${t.name}-${i}`} treeState={t} />)}</div>
-              )}
-              {(state.graphs?.length ?? 0) > 0 && (
-                <div className="flex flex-wrap gap-6">{state.graphs.map((g, i) => <GraphVisualizer key={`graph-${g.name}-${i}`} graphState={g} />)}</div>
-              )}
-              {(state.matrices?.length ?? 0) > 0 && (
-                <div className="flex flex-wrap gap-6">{state.matrices.map((m, i) => <MatrixVisualizer key={`mat-${m.name}-${i}`} matrixState={m} />)}</div>
-              )}
-              {(state.stacks?.length ?? 0) > 0 && (
-                <div className="flex flex-wrap gap-8">{state.stacks.map((s, i) => <StackVisualizer key={`stack-${s.name}-${i}`} stackState={s} />)}</div>
-              )}
-              {(state.queues?.length ?? 0) > 0 && (
-                <div className="flex flex-col gap-4">{state.queues.map((q, i) => <QueueVisualizer key={`queue-${q.name}-${i}`} queueState={q} />)}</div>
-              )}
-            </div>
-          </div>
+          <MemoCanvasContents stateObj={state} />
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center gap-2" style={{ color: "var(--dim)" }}>
             <Eye size={18} />
@@ -769,6 +968,25 @@ export function VisualizerPage({
               })}
             </div>
 
+            {isXL && (
+              <button
+                onClick={() => {
+                  void toggleSplit();
+                }}
+                aria-pressed={splitMode}
+                aria-label={splitMode ? "Exit split view" : "Split view: compare brute force and optimal"}
+                title="Split view (S)"
+                className="p-1.5 border rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-acid flex-shrink-0"
+                style={{
+                  color: splitMode ? "var(--acid)" : "var(--dim)",
+                  borderColor: splitMode ? "var(--acid)" : "var(--line)",
+                  background: "transparent",
+                }}
+              >
+                <Columns2 size={13} aria-hidden="true" />
+              </button>
+            )}
+
             {/* Complexity pills */}
             {result.complexity && (
               <>
@@ -870,7 +1088,173 @@ export function VisualizerPage({
       </AnimatePresence>
 
       {/* ── Body ─────────────────────────────────────────── */}
-      {isWide ? (
+      {splitMode ? (
+        /* Split view: brute (left) vs optimal (right) */
+        <div className="flex-1 flex flex-col min-h-0">
+          <div className="flex items-center gap-2 px-3 pt-2 flex-shrink-0">
+            <span className="font-mono text-[10px] uppercase tracking-widest" style={{ color: "var(--dim)" }}>
+              split view
+            </span>
+            {approaches.brute && approaches.optimal && (
+              <button
+                onClick={() => setCompareOpen(true)}
+                className="font-mono text-[11px] border border-line px-2 py-1 rounded-lg transition-colors hover:border-line-strong focus-visible:outline-2 focus-visible:outline-acid"
+                style={{ color: "var(--fg)" }}
+              >
+                Compare
+              </button>
+            )}
+            <span className="ml-auto font-mono text-[10px]" style={{ color: "var(--dim)" }}>
+              {split.focused} focused
+            </span>
+          </div>
+
+          <div ref={stepAreaRef} className="flex-1 flex gap-3 p-3 min-h-0">
+            <SplitPanel
+              approach="brute"
+              approachResult={approaches.brute ?? result}
+              stepIndex={split.bruteStep}
+              focused={split.focused === "brute"}
+              onFocus={() => split.setFocused("brute")}
+              doneEarly={
+                split.mode === "sync" &&
+                split.progress < 1 &&
+                split.bruteStep >= (approaches.brute?.dryRun.length ?? 1) - 1
+              }
+            >
+              {split.focused === "brute" && renderReExplain("brute")}
+            </SplitPanel>
+            <SplitPanel
+              approach="optimal"
+              approachResult={approaches.optimal ?? result}
+              stepIndex={split.optimalStep}
+              focused={split.focused === "optimal"}
+              onFocus={() => split.setFocused("optimal")}
+              doneEarly={
+                split.mode === "sync" &&
+                split.progress < 1 &&
+                split.optimalStep >= (approaches.optimal?.dryRun.length ?? 1) - 1
+              }
+            >
+              {split.focused === "optimal" && renderReExplain("optimal")}
+            </SplitPanel>
+          </div>
+
+          {/* Lower area: Code/Vars per approach + focused Notes/Chat */}
+          <div className="flex-shrink-0 border-t border-line" style={{ background: "var(--surface)" }}>
+            <div className="flex items-center gap-1 px-3 py-1.5">
+              <button
+                onClick={() => setSplitLowerOpen((v) => !v)}
+                aria-expanded={splitLowerOpen}
+                className="flex items-center gap-1.5 font-mono text-[11px] transition-colors focus-visible:outline-2 focus-visible:outline-acid rounded"
+                style={{ color: "var(--fg)" }}
+              >
+                {splitLowerOpen ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
+                Show code
+              </button>
+              {splitLowerOpen && (
+                <div className="flex items-center gap-1 ml-3" role="tablist" aria-label="Split lower panels">
+                  {(
+                    [
+                      { id: "codeA", label: "Code A" },
+                      { id: "codeB", label: "Code B" },
+                      { id: "varsA", label: "Vars A" },
+                      { id: "varsB", label: "Vars B" },
+                      { id: "notes", label: "Notes" },
+                      { id: "chat", label: "Chat" },
+                    ] as Array<{ id: SplitTab; label: string }>
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      role="tab"
+                      aria-selected={splitTab === t.id}
+                      onClick={() => setSplitTab(t.id)}
+                      className="px-2 py-1 font-mono text-[11px] rounded transition-colors focus-visible:outline-2 focus-visible:outline-acid"
+                      style={{
+                        color: splitTab === t.id ? "var(--fg)" : "var(--dim)",
+                        background: splitTab === t.id ? "var(--elevated)" : "transparent",
+                        fontWeight: splitTab === t.id ? 700 : 400,
+                      }}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <span className="ml-auto font-mono text-[10px]" style={{ color: "var(--dim)" }}>
+                {split.focused} focused
+              </span>
+            </div>
+            {splitLowerOpen && (
+              <div className="h-60 overflow-y-auto border-t border-line p-3">
+                {splitTab === "codeA" && approaches.brute && (
+                  <CodePanel
+                    code={approaches.brute.code}
+                    javaCode={approaches.brute.javaCode}
+                    cppCode={approaches.brute.cppCode}
+                    highlightStart={approaches.brute.dryRun[split.bruteStep].codeLineStart}
+                    highlightEnd={approaches.brute.dryRun[split.bruteStep].codeLineEnd}
+                  />
+                )}
+                {splitTab === "codeB" && approaches.optimal && (
+                  <CodePanel
+                    code={approaches.optimal.code}
+                    javaCode={approaches.optimal.javaCode}
+                    cppCode={approaches.optimal.cppCode}
+                    highlightStart={approaches.optimal.dryRun[split.optimalStep].codeLineStart}
+                    highlightEnd={approaches.optimal.dryRun[split.optimalStep].codeLineEnd}
+                  />
+                )}
+                {splitTab === "varsA" &&
+                  (approaches.brute?.dryRun[split.bruteStep].state.variables.length ? (
+                    <VariablesPanel variables={approaches.brute.dryRun[split.bruteStep].state.variables} />
+                  ) : (
+                    <p className="font-mono text-xs" style={{ color: "var(--dim)" }}>no variables tracked on this step.</p>
+                  ))}
+                {splitTab === "varsB" &&
+                  (approaches.optimal?.dryRun[split.optimalStep].state.variables.length ? (
+                    <VariablesPanel variables={approaches.optimal.dryRun[split.optimalStep].state.variables} />
+                  ) : (
+                    <p className="font-mono text-xs" style={{ color: "var(--dim)" }}>no variables tracked on this step.</p>
+                  ))}
+                {splitTab === "notes" && (
+                  <div className="panel p-3 max-w-xl">
+                    <span className="font-mono text-[10px] uppercase tracking-widest" style={{ color: "var(--dim)" }}>
+                      note · {split.focused} step {focusedStep + 1}
+                    </span>
+                    <textarea
+                      value={annotationsByApproach[split.focused][focusedStep] ?? ""}
+                      onChange={(e) =>
+                        setAnnotationsByApproach((prev) => ({
+                          ...prev,
+                          [split.focused]: { ...(prev[split.focused] ?? {}), [focusedStep]: e.target.value },
+                        }))
+                      }
+                      placeholder="your notes for this step..."
+                      rows={5}
+                      className="mt-2 w-full bg-transparent border border-line rounded-lg font-mono text-xs p-2 resize-none outline-none placeholder:text-dim"
+                      style={{ color: "var(--fg)", caretColor: "var(--acid)" }}
+                    />
+                  </div>
+                )}
+                {splitTab === "chat" && focusedResult && (
+                  <StepChat
+                    embedded
+                    active={splitTab === "chat"}
+                    pattern={focusedResult.pattern}
+                    stepDescription={focusedResult.dryRun[focusedStep].description}
+                    codeLines={focusedResult.code.split("\n")}
+                    highlightStart={focusedResult.dryRun[focusedStep].codeLineStart}
+                    highlightEnd={focusedResult.dryRun[focusedStep].codeLineEnd}
+                    variables={focusedResult.dryRun[focusedStep].state.variables}
+                    stepNumber={focusedStep + 1}
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : isWide ? (
         /* Desktop: three columns */
         <div className="flex-1 flex overflow-hidden min-h-0">
           {/* Left: code */}
@@ -948,21 +1332,70 @@ export function VisualizerPage({
       )}
 
       {/* ── Pinned bottom bar ────────────────────────────── */}
-      <StepControls
-        currentStep={currentStep}
-        totalSteps={totalSteps}
-        isPlaying={isPlaying}
-        speedMs={speedMs}
-        bookmarks={bookmarks}
-        steps={result.dryRun}
-        onPrev={handlePrev}
-        onNext={handleNext}
-        onPlayPause={handlePlayPause}
-        onReset={handleReset}
-        onSpeedChange={(ms) => setSpeedMs(ms)}
-        onJump={handleJump}
-        onToggleBookmark={toggleBookmark}
-      />
+      {splitMode ? (
+        <div className="flex items-stretch flex-shrink-0">
+          <div className="flex-1 min-w-0">
+            <StepControls
+              currentStep={focusedStep}
+              totalSteps={focusedResult?.dryRun.length ?? totalSteps}
+              isPlaying={isPlaying}
+              speedMs={speedMs}
+              bookmarks={bookmarksByApproach[split.focused]}
+              steps={focusedResult?.dryRun ?? result.dryRun}
+              onPrev={handlePrev}
+              onNext={handleNext}
+              onPlayPause={handlePlayPause}
+              onReset={handleReset}
+              onSpeedChange={(ms) => setSpeedMs(ms)}
+              onJump={handleJump}
+              onToggleBookmark={toggleBookmark}
+              progressPercent={split.mode === "sync" ? split.progress * 100 : undefined}
+              onScrubRatio={split.mode === "sync" ? split.scrubTo : undefined}
+              hideBookmarks={split.mode === "sync"}
+            />
+          </div>
+          <div
+            className="flex items-center px-2.5 border-l border-line flex-shrink-0"
+            style={{ background: "var(--surface)" }}
+            role="tablist"
+            aria-label="Split playback mode"
+          >
+            {(["sync", "free"] as const).map((m) => (
+              <button
+                key={m}
+                role="tab"
+                aria-selected={split.mode === m}
+                onClick={() => split.setModeDirect(m)}
+                className="px-2.5 py-1 font-mono text-[11px] border -ml-px first:ml-0 first:rounded-l-lg last:rounded-r-lg transition-colors focus-visible:outline-2 focus-visible:outline-acid"
+                style={{
+                  borderColor: "var(--line)",
+                  background: split.mode === m ? "var(--acid)" : "transparent",
+                  color: split.mode === m ? "var(--ink)" : "var(--dim)",
+                  fontWeight: split.mode === m ? 700 : 400,
+                }}
+              >
+                {m === "sync" ? "Sync" : "Free"}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <StepControls
+          currentStep={currentStep}
+          totalSteps={totalSteps}
+          isPlaying={isPlaying}
+          speedMs={speedMs}
+          bookmarks={bookmarks}
+          steps={result.dryRun}
+          onPrev={handlePrev}
+          onNext={handleNext}
+          onPlayPause={handlePlayPause}
+          onReset={handleReset}
+          onSpeedChange={(ms) => setSpeedMs(ms)}
+          onJump={handleJump}
+          onToggleBookmark={toggleBookmark}
+        />
+      )}
 
       <CompareDialog
         open={compareOpen}

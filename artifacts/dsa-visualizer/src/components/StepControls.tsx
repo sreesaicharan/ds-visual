@@ -21,6 +21,12 @@ interface Props {
   onSpeedChange: (ms: number) => void;
   onJump: (i: number) => void;
   onToggleBookmark: (i: number) => void;
+  /** Split-sync percent mode: slider reflects progress 0–100 instead of a step fraction. */
+  progressPercent?: number;
+  /** Split scrub: receives the raw 0–1 ratio (takes precedence over onJump for track clicks). */
+  onScrubRatio?: (ratio: number) => void;
+  /** Hide bookmark tick markers + toggle (split sync mode). */
+  hideBookmarks?: boolean;
 }
 
 /**
@@ -41,11 +47,19 @@ export function StepControls({
   onSpeedChange,
   onJump,
   onToggleBookmark,
+  progressPercent,
+  onScrubRatio,
+  hideBookmarks,
 }: Props) {
-  const atStart = currentStep === 0;
-  const atEnd = currentStep === totalSteps - 1;
+  const percentMode = progressPercent !== undefined;
+  const pct = percentMode
+    ? Math.min(100, Math.max(0, progressPercent))
+    : totalSteps > 1
+      ? (currentStep / (totalSteps - 1)) * 100
+      : 0;
+  const atStart = percentMode ? pct <= 0 : currentStep === 0;
+  const atEnd = percentMode ? pct >= 100 : currentStep === totalSteps - 1;
   const bookmarked = bookmarks.has(currentStep);
-  const pct = totalSteps > 1 ? (currentStep / (totalSteps - 1)) * 100 : 0;
 
   return (
     <footer
@@ -106,10 +120,10 @@ export function StepControls({
         tabIndex={0}
         role="slider"
         aria-label="Step scrubber"
-        aria-valuemin={1}
-        aria-valuemax={totalSteps}
-        aria-valuenow={currentStep + 1}
-        aria-valuetext={`Step ${currentStep + 1} of ${totalSteps}`}
+        aria-valuemin={percentMode ? 0 : 1}
+        aria-valuemax={percentMode ? 100 : totalSteps}
+        aria-valuenow={percentMode ? Math.round(pct) : currentStep + 1}
+        aria-valuetext={percentMode ? `${Math.round(pct)}%` : `Step ${currentStep + 1} of ${totalSteps}`}
       >
         <div
           className="absolute inset-0 flex items-center cursor-pointer"
@@ -117,7 +131,8 @@ export function StepControls({
           onClick={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
             const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-            onJump(Math.round(ratio * (totalSteps - 1)));
+            if (onScrubRatio) onScrubRatio(ratio);
+            else onJump(Math.round(ratio * (totalSteps - 1)));
           }}
         >
           <div className="w-full relative" style={{ height: 4, background: "var(--line-strong)", borderRadius: 2 }}>
@@ -131,7 +146,7 @@ export function StepControls({
         </div>
 
         {/* Tick dots + bookmark stars + hover tooltips */}
-        <div className="absolute inset-x-0 flex items-center pointer-events-none" style={{ height: 26 }}>
+        <div className="absolute inset-x-0 flex items-center pointer-events-none" style={{ height: 26, display: hideBookmarks || progressPercent !== undefined ? "none" : undefined }}>
           {Array.from({ length: totalSteps }).map((_, i) => {
             const left = totalSteps > 1 ? (i / (totalSteps - 1)) * 100 : 0;
             const isActive = i === currentStep;
@@ -208,10 +223,16 @@ export function StepControls({
       </div>
 
       {/* ── Step counter ──────────────────────────────── */}
-      <span className="font-mono text-xs flex-shrink-0 tabular-nums" style={{ color: "var(--dim)" }}>
-        <span className="font-bold" style={{ color: "var(--fg)" }}>{currentStep + 1}</span>
-        /{totalSteps}
-      </span>
+      {percentMode ? (
+        <span className="font-mono text-xs flex-shrink-0 tabular-nums" style={{ color: "var(--dim)" }}>
+          <span className="font-bold" style={{ color: "var(--fg)" }}>{Math.round(pct)}</span>%
+        </span>
+      ) : (
+        <span className="font-mono text-xs flex-shrink-0 tabular-nums" style={{ color: "var(--dim)" }}>
+          <span className="font-bold" style={{ color: "var(--fg)" }}>{currentStep + 1}</span>
+          /{totalSteps}
+        </span>
+      )}
 
       {/* ── Speed ─────────────────────────────────────── */}
       <div className="flex items-center border border-line rounded-lg overflow-hidden flex-shrink-0">
@@ -232,16 +253,18 @@ export function StepControls({
       </div>
 
       {/* ── Bookmark ──────────────────────────────────── */}
-      <button
-        onClick={() => onToggleBookmark(currentStep)}
-        title="Bookmark step (B)"
-        aria-label="Bookmark step"
-        className={`p-2 rounded-lg border transition-colors flex-shrink-0 ${
-          bookmarked ? "bg-mark/10 border-mark text-mark" : "border-line text-dim hover:text-fg"
-        }`}
-      >
-        <Star size={14} fill={bookmarked ? "currentColor" : "none"} />
-      </button>
+      {!hideBookmarks && (
+        <button
+          onClick={() => onToggleBookmark(currentStep)}
+          title="Bookmark step (B)"
+          aria-label="Bookmark step"
+          className={`p-2 rounded-lg border transition-colors flex-shrink-0 ${
+            bookmarked ? "bg-mark/10 border-mark text-mark" : "border-line text-dim hover:text-fg"
+          }`}
+        >
+          <Star size={14} fill={bookmarked ? "currentColor" : "none"} />
+        </button>
+      )}
     </footer>
   );
 }
