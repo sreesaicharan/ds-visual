@@ -132,7 +132,7 @@ export function StepChat({
                 {messages.map((m, i) => (
                   <div key={i}>
                     <p className="font-mono text-xs mb-1" style={{ color: "var(--dim)" }}>
-                      <span style={{ color: "var(--line-strong)" }}>
+                      <span style={{ color: "var(--dim)" }}>
                         [{String(m.stepNum).padStart(2, "0")}]
                       </span>
                       {" "}› {m.q}
@@ -177,7 +177,7 @@ export function StepChat({
                 onKeyDown={(e) => e.key === "Enter" && ask()}
                 placeholder="why does this happen here?  explain the loop condition..."
                 disabled={loading}
-                className="flex-1 bg-transparent font-mono text-xs outline-none placeholder:text-dim/70"
+                className="flex-1 bg-transparent font-mono text-xs outline-none placeholder:text-dim"
                 style={{
                   color: "var(--fg)",
                   caretColor: "var(--acid)",

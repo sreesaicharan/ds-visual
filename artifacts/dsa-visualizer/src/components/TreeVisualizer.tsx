@@ -69,7 +69,7 @@ export function TreeVisualizer({ treeState }: Props) {
 
   return (
     <div>
-      <p className="font-mono text-xs mb-2 uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.35)" }}>
+      <p className="font-mono text-xs mb-2 uppercase tracking-widest" style={{ color: "var(--dim)" }}>
         {name}
       </p>
       <div className="border overflow-x-auto" style={{ background: "rgba(255,255,255,0.02)", borderColor: "rgba(255,255,255,0.1)" }}>

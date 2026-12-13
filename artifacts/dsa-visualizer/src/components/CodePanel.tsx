@@ -75,7 +75,7 @@ export function CodePanel({ code, javaCode, cppCode, highlightStart, highlightEn
               >
                 <span
                   className="select-none text-right px-3 w-10 flex-shrink-0 font-mono text-xs leading-6"
-                  style={{ color: isActive ? "var(--acid)" : "var(--line-strong)" }}
+                  style={{ color: isActive ? "var(--acid)" : "var(--dim)" }}
                 >
                   {lineNum}
                 </span>

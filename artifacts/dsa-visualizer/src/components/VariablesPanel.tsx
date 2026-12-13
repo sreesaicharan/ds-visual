@@ -59,7 +59,7 @@ export function VariablesPanel({ variables }: Props) {
               className="border px-2 py-1 font-mono text-xs flex items-center gap-1.5 rounded-lg"
             >
               <span style={{ color: "var(--dim)" }}>{v.name}</span>
-              <span style={{ color: "var(--line-strong)" }}>=</span>
+              <span style={{ color: "var(--dim)" }}>=</span>
               {flash ? (
                 <span className="flex items-center gap-1">
                   <span style={{ color: "var(--dim)", textDecoration: "line-through" }}>{flash.from}</span>

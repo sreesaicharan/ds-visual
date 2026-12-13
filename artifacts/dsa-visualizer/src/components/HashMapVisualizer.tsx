@@ -11,10 +11,10 @@ export function HashMapVisualizer({ hashMapState }: Props) {
   if (entries.length === 0) {
     return (
       <div className="mb-4">
-        <div className="font-mono text-xs mb-2 uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.35)" }}>
-          {name} <span style={{ color: "rgba(255,255,255,0.2)" }}>(empty)</span>
+        <div className="font-mono text-xs mb-2 uppercase tracking-widest" style={{ color: "var(--dim)" }}>
+          {name} <span style={{ color: "var(--dim)" }}>(empty)</span>
         </div>
-        <div className="border px-4 py-3 font-mono text-xs" style={{ borderColor: "rgba(255,255,255,0.1)", color: "rgba(255,255,255,0.2)", borderStyle: "dashed" }}>
+        <div className="border px-4 py-3 font-mono text-xs" style={{ borderColor: "rgba(255,255,255,0.1)", color: "var(--dim)", borderStyle: "dashed" }}>
           {"{ }"}
         </div>
       </div>
@@ -23,7 +23,7 @@ export function HashMapVisualizer({ hashMapState }: Props) {
 
   return (
     <div className="mb-4">
-      <div className="font-mono text-xs mb-2 uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.35)" }}>
+      <div className="font-mono text-xs mb-2 uppercase tracking-widest" style={{ color: "var(--dim)" }}>
         {name}
       </div>
       <div className="grid gap-1" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(110px, 1fr))" }}>
@@ -43,9 +43,9 @@ export function HashMapVisualizer({ hashMapState }: Props) {
               animate={{ scale: isHighlighted ? 1.04 : 1 }}
               transition={{ type: "spring", stiffness: 400, damping: 25 }}
             >
-              <div style={{ color: isHighlighted ? "rgba(0,0,0,0.5)" : "rgba(255,255,255,0.25)", fontSize: 9 }}>key</div>
+              <div style={{ color: isHighlighted ? "rgba(0,0,0,0.5)" : "var(--dim)", fontSize: 9 }}>key</div>
               <div className="font-bold truncate">{String(entry.key)}</div>
-              <div style={{ color: isHighlighted ? "rgba(0,0,0,0.5)" : "rgba(255,255,255,0.25)", fontSize: 9 }}>val</div>
+              <div style={{ color: isHighlighted ? "rgba(0,0,0,0.5)" : "var(--dim)", fontSize: 9 }}>val</div>
               <div className="truncate">{String(entry.value)}</div>
             </motion.div>
           );

@@ -40,7 +40,7 @@
   --color-line: rgba(255, 255, 255, 0.08);
   --color-line-strong: rgba(255, 255, 255, 0.16);
   --color-fg: #ededef;
-  --color-dim: #8a8a93;
+  --color-dim: #94949d;
   --color-acid: #b6ff3b;
   --color-signal: #fbbf24;
   --color-ok: #34d399;
@@ -79,7 +79,7 @@
   --line: rgba(255, 255, 255, 0.08);
   --line-strong: rgba(255, 255, 255, 0.16);
   --fg: #ededef;
-  --dim: #8a8a93;
+  --dim: #94949d;
   --acid: #b6ff3b;
   --signal: #fbbf24;
   --ok: #34d399;
@@ -181,7 +181,9 @@
   font-size: clamp(72px, 13vw, 148px);
   font-weight: 900;
   letter-spacing: -0.06em;
-  line-height: 1;
+  /* extra leading keeps the text-stroke from clipping at the glyph edges */
+  line-height: 1.16;
+  padding: 0.04em 0.03em;
   -webkit-text-stroke: 1px rgba(182, 255, 59, 0.07);
   color: transparent;
   pointer-events: none;

@@ -45,10 +45,10 @@ export function GraphVisualizer({ graphState }: Props) {
 
   return (
     <div>
-      <p className="font-mono text-xs mb-2 uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.35)" }}>
+      <p className="font-mono text-xs mb-2 uppercase tracking-widest" style={{ color: "var(--dim)" }}>
         {name}
         {isDirected && (
-          <span className="ml-2 border px-1 font-mono" style={{ borderColor: "rgba(255,255,255,0.2)", color: "rgba(255,255,255,0.35)", fontSize: 9 }}>
+          <span className="ml-2 border px-1 font-mono" style={{ borderColor: "rgba(255,255,255,0.2)", color: "var(--dim)", fontSize: 9 }}>
             directed
           </span>
         )}
@@ -83,7 +83,7 @@ export function GraphVisualizer({ graphState }: Props) {
                   markerEnd={isDirected ? (isHl ? "url(#arr-hl)" : "url(#arr)") : undefined}
                 />
                 {edge.weight != null && (
-                  <text x={midX} y={midY - 6} textAnchor="middle" fontSize={9} fill={isHl ? "#fff" : "rgba(255,255,255,0.35)"} fontFamily="monospace">
+                  <text x={midX} y={midY - 6} textAnchor="middle" fontSize={9} style={{ fill: isHl ? "#fff" : "var(--dim)" }} fontFamily="monospace">
                     {String(edge.weight)}
                   </text>
                 )}

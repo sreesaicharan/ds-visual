@@ -23,14 +23,14 @@ export function MatrixVisualizer({ matrixState }: Props) {
 
   return (
     <div>
-      <p className="font-mono text-xs mb-2 uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.35)" }}>
+      <p className="font-mono text-xs mb-2 uppercase tracking-widest" style={{ color: "var(--dim)" }}>
         {name}
       </p>
       <div className="border p-3 overflow-x-auto" style={{ background: "rgba(255,255,255,0.02)", borderColor: "rgba(255,255,255,0.1)" }}>
         {/* Column headers */}
         <div className="flex mb-1" style={{ gap: CELL_GAP, marginLeft: 24 }}>
           {Array.from({ length: numCols }).map((_, c) => (
-            <div key={c} className="flex items-center justify-center font-mono" style={{ width: CELL_SIZE, color: "rgba(255,255,255,0.2)", fontSize: 9 }}>
+            <div key={c} className="flex items-center justify-center font-mono" style={{ width: CELL_SIZE, color: "var(--dim)", fontSize: 10 }}>
               {c}
             </div>
           ))}
@@ -39,7 +39,7 @@ export function MatrixVisualizer({ matrixState }: Props) {
         <div style={{ display: "flex", flexDirection: "column", gap: CELL_GAP, width: gridW + 24 }}>
           {cells.map((row, r) => (
             <div key={r} style={{ display: "flex", gap: CELL_GAP, alignItems: "center" }}>
-              <div className="flex items-center justify-center font-mono flex-shrink-0" style={{ width: 18, color: "rgba(255,255,255,0.2)", fontSize: 9 }}>
+              <div className="flex items-center justify-center font-mono flex-shrink-0" style={{ width: 18, color: "var(--dim)", fontSize: 10 }}>
                 {r}
               </div>
               {row.map((cell, c) => {

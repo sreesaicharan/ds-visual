@@ -16,10 +16,10 @@ export function LinkedListVisualizer({ listState }: Props) {
 
   return (
     <div className="mb-4">
-      <div className="font-mono text-xs mb-3 uppercase tracking-widest flex items-center gap-2" style={{ color: "rgba(255,255,255,0.35)" }}>
+      <div className="font-mono text-xs mb-3 uppercase tracking-widest flex items-center gap-2" style={{ color: "var(--dim)" }}>
         {name}
         {isDoubly && (
-          <span className="border px-1 font-mono" style={{ borderColor: "rgba(255,255,255,0.15)", color: "rgba(255,255,255,0.3)", fontSize: 9 }}>
+          <span className="border px-1 font-mono" style={{ borderColor: "rgba(255,255,255,0.15)", color: "var(--dim)", fontSize: 9 }}>
             doubly
           </span>
         )}
@@ -91,7 +91,7 @@ export function LinkedListVisualizer({ listState }: Props) {
                   </div>
                 </motion.div>
 
-                <div className="font-mono mt-1" style={{ color: "rgba(255,255,255,0.18)", fontSize: 9 }}>{idx}</div>
+                <div className="font-mono mt-1" style={{ color: "var(--dim)", fontSize: 10 }}>{idx}</div>
               </div>
 
               {idx < nodes.length - 1 && (
@@ -112,7 +112,7 @@ export function LinkedListVisualizer({ listState }: Props) {
             <line x1="0" y1="4" x2="8" y2="4" stroke="rgba(255,255,255,0.2)" strokeWidth="1.5" />
             <polygon points="8,1 14,4 8,7" fill="rgba(255,255,255,0.2)" />
           </svg>
-          <span className="font-mono ml-1" style={{ color: "rgba(255,255,255,0.25)", fontSize: 10 }}>NULL</span>
+          <span className="font-mono ml-1" style={{ color: "var(--dim)", fontSize: 10 }}>NULL</span>
         </div>
       </div>
     </div>

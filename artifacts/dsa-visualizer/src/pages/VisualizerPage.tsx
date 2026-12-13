@@ -223,7 +223,7 @@ export function VisualizerPage({ result, stats }: Props) {
         onChange={(e) => setRecallInput(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) revealCurrentStep(); }}
         placeholder="I think the algorithm will..."
-        className="w-full bg-transparent border border-line rounded-lg font-mono text-xs p-2 resize-none outline-none mb-3 placeholder:text-dim/70"
+        className="w-full bg-transparent border border-line rounded-lg font-mono text-xs p-2 resize-none outline-none mb-3 placeholder:text-dim"
         style={{ color: "var(--fg)", caretColor: "var(--acid)" }}
         rows={3}
         autoFocus
@@ -242,7 +242,7 @@ export function VisualizerPage({ result, stats }: Props) {
         >
           skip
         </button>
-        <span className="ml-auto font-mono text-[10px]" style={{ color: "var(--line-strong)" }}>
+        <span className="ml-auto font-mono text-[10px]" style={{ color: "var(--dim)" }}>
           ctrl+↵ to reveal
         </span>
       </div>
@@ -261,7 +261,7 @@ export function VisualizerPage({ result, stats }: Props) {
         transition={{ duration: 0.12 }}
         className="panel relative overflow-hidden flex-1 min-h-[260px] flex flex-col"
       >
-        <div className="ghost-num absolute right-4 top-0 select-none pointer-events-none" style={{ opacity: 0.9 }}>
+        <div className="ghost-num absolute right-6 top-4 z-0 select-none pointer-events-none" style={{ opacity: 0.5 }}>
           {String(currentStep + 1).padStart(2, "0")}
         </div>
 
@@ -279,8 +279,8 @@ export function VisualizerPage({ result, stats }: Props) {
           </div>
 
           {isStepRevealed ? (
-            <div className="flex-1 flex overflow-x-auto min-h-0">
-              <div className="m-auto flex flex-col gap-4">
+            <div className="flex-1 flex items-center justify-center overflow-x-auto min-h-0">
+              <div className="flex flex-col gap-4">
                 {(state.arrays?.length ?? 0) > 0 && (
                   <div className="flex flex-wrap gap-6">{state.arrays.map((arr, i) => <ArrayVisualizer key={`arr-${arr.name}-${i}`} arrayState={arr} />)}</div>
                 )}
@@ -501,7 +501,7 @@ export function VisualizerPage({ result, stats }: Props) {
             onChange={(e) => setAnnotations((p) => ({ ...p, [currentStep]: e.target.value }))}
             placeholder="your notes for this step..."
             rows={6}
-            className="w-full bg-transparent border border-line rounded-lg font-mono text-xs p-2 resize-none outline-none placeholder:text-dim/70"
+            className="w-full bg-transparent border border-line rounded-lg font-mono text-xs p-2 resize-none outline-none placeholder:text-dim"
             style={{ color: "var(--fg)", caretColor: "var(--acid)" }}
           />
           <p className="font-mono text-[10px] mt-2" style={{ color: "var(--dim)" }}>
@@ -537,6 +537,8 @@ export function VisualizerPage({ result, stats }: Props) {
       <header className="px-3 sm:px-4 py-2 flex-shrink-0 flex items-center gap-2 border-b border-line">
         <button
           onClick={() => { stopPlay(); setLocation("/"); }}
+          aria-label="Back to analyze"
+          title="Back to analyze"
           className="flex items-center gap-1.5 font-mono text-xs transition-colors flex-shrink-0 group"
           style={{ color: "var(--dim)" }}
         >
@@ -544,27 +546,27 @@ export function VisualizerPage({ result, stats }: Props) {
           <span className="hidden sm:inline">back</span>
         </button>
 
-        <span className="font-mono text-xs" style={{ color: "var(--line-strong)" }}>/</span>
+        <span className="font-mono text-xs" style={{ color: "var(--dim)" }}>/</span>
 
         {/* Title */}
         <div className="flex items-center gap-2 min-w-0">
           <span className="w-1.5 h-1.5 flex-shrink-0 rounded-full" style={{ background: "var(--acid)" }} />
-          <h1 className="text-sm font-semibold truncate" style={{ color: "var(--fg)" }}>
+          <h1 className="text-sm font-semibold truncate min-w-0" style={{ color: "var(--fg)" }}>
             {result.pattern}
           </h1>
         </div>
 
         {/* Complexity pills (already shown pre-redesign) */}
-        <span className="hidden md:inline font-mono text-[11px] border border-line px-2 py-0.5 rounded-lg" style={{ color: "var(--dim)" }}>
+        <span className="hidden md:inline flex-shrink-0 font-mono text-[11px] border border-line px-2 py-0.5 rounded-lg" style={{ color: "var(--dim)" }}>
           T:{result.complexity.time}
         </span>
-        <span className="hidden lg:inline font-mono text-[11px] border border-line px-2 py-0.5 rounded-lg" style={{ color: "var(--dim)" }}>
+        <span className="hidden lg:inline flex-shrink-0 font-mono text-[11px] border border-line px-2 py-0.5 rounded-lg" style={{ color: "var(--dim)" }}>
           S:{result.complexity.space}
         </span>
 
         {/* Streak pill (already shown pre-redesign) */}
         {stats.streak > 0 && (
-          <span className="hidden sm:flex items-center gap-1 font-mono text-[11px] border border-line px-2 py-0.5 rounded-lg" style={{ color: "var(--signal)" }}>
+          <span className="hidden sm:flex flex-shrink-0 items-center gap-1 font-mono text-[11px] border border-line px-2 py-0.5 rounded-lg" style={{ color: "var(--signal)" }}>
             <Flame size={10} />
             {stats.streak}
           </span>
@@ -574,6 +576,7 @@ export function VisualizerPage({ result, stats }: Props) {
           {/* Recall toggle */}
           <button
             onClick={toggleRecallMode}
+            aria-label="Toggle recall mode"
             className="flex items-center gap-1 font-mono text-xs border px-2 py-1 rounded-lg transition-all"
             style={{
               background: recallMode ? "var(--acid)" : "transparent",
@@ -590,6 +593,7 @@ export function VisualizerPage({ result, stats }: Props) {
           {/* Keyboard */}
           <button
             onClick={() => setShowKeys((v) => !v)}
+            aria-label="Keyboard shortcuts"
             className="p-1.5 border border-line rounded-lg transition-all hidden sm:flex"
             style={{
               background: showKeys ? "var(--acid)" : "transparent",
@@ -604,6 +608,7 @@ export function VisualizerPage({ result, stats }: Props) {
           {/* Details drawer */}
           <button
             onClick={() => setShowSidebar((v) => !v)}
+            aria-label="Details"
             className="p-1.5 border border-line rounded-lg transition-colors"
             style={{
               background: showSidebar ? "var(--acid)" : "transparent",
@@ -619,6 +624,7 @@ export function VisualizerPage({ result, stats }: Props) {
           <button
             onClick={handleExport}
             disabled={exporting}
+            aria-label="Export PNG"
             className="flex items-center gap-1.5 font-mono text-xs border border-line px-2.5 py-1.5 rounded-lg transition-colors hover:bg-elevated hover:border-line-strong disabled:opacity-40"
             style={{ color: "var(--fg)" }}
             title="Export PNG"

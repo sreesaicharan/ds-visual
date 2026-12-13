@@ -9,8 +9,8 @@ function Section({ icon, title, children }: { icon: React.ReactNode; title: stri
   return (
     <div className="border p-3" style={{ background: "rgba(255,255,255,0.02)", borderColor: "rgba(255,255,255,0.08)" }}>
       <div className="flex items-center gap-2 mb-2.5">
-        <span style={{ color: "rgba(255,255,255,0.4)" }}>{icon}</span>
-        <span className="font-mono text-xs uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.3)" }}>
+        <span style={{ color: "var(--dim)" }}>{icon}</span>
+        <span className="font-mono text-xs uppercase tracking-widest" style={{ color: "var(--dim)" }}>
           {title}
         </span>
       </div>
@@ -24,7 +24,7 @@ function BulletList({ items }: { items: string[] }) {
     <ul className="space-y-1.5">
       {items.map((item, i) => (
         <li key={i} className="flex gap-2 font-mono text-xs" style={{ color: "rgba(255,255,255,0.55)" }}>
-          <span className="flex-shrink-0" style={{ color: "rgba(255,255,255,0.25)" }}>›</span>
+          <span className="flex-shrink-0" style={{ color: "var(--dim)" }}>›</span>
           <span>{item}</span>
         </li>
       ))}
@@ -48,10 +48,10 @@ function SimilarCard({ problem }: { problem: SimilarProblem }) {
           {problem.difficulty[0]}
         </span>
       </div>
-      <span className="font-mono border px-1" style={{ borderColor: "rgba(255,255,255,0.15)", color: "rgba(255,255,255,0.35)", fontSize: 9 }}>
+      <span className="font-mono border px-1" style={{ borderColor: "rgba(255,255,255,0.15)", color: "var(--dim)", fontSize: 9 }}>
         {problem.pattern}
       </span>
-      <p className="font-mono text-xs mt-1.5" style={{ color: "rgba(255,255,255,0.3)" }}>{problem.why}</p>
+      <p className="font-mono text-xs mt-1.5" style={{ color: "var(--dim)" }}>{problem.why}</p>
     </div>
   );
 }
@@ -72,7 +72,7 @@ export function MetadataPanel({ result }: Props) {
             </span>
           </div>
         </div>
-        <p className="font-mono text-xs" style={{ color: "rgba(255,255,255,0.4)" }}>{result.patternExplanation}</p>
+        <p className="font-mono text-xs" style={{ color: "var(--dim)" }}>{result.patternExplanation}</p>
       </div>
 
       <Section icon={<Brain size={12} />} title="Intuition">
@@ -83,11 +83,11 @@ export function MetadataPanel({ result }: Props) {
         <div className="space-y-1.5">
           {[["Time", result.complexity.time], ["Space", result.complexity.space]].map(([label, val]) => (
             <div key={label} className="flex items-center gap-3">
-              <span className="font-mono text-xs w-10" style={{ color: "rgba(255,255,255,0.25)" }}>{label}</span>
+              <span className="font-mono text-xs w-10" style={{ color: "var(--dim)" }}>{label}</span>
               <code className="font-mono text-xs font-bold" style={{ color: "#fff" }}>{val}</code>
             </div>
           ))}
-          <p className="font-mono text-xs mt-1" style={{ color: "rgba(255,255,255,0.3)" }}>{result.complexity.explanation}</p>
+          <p className="font-mono text-xs mt-1" style={{ color: "var(--dim)" }}>{result.complexity.explanation}</p>
         </div>
       </Section>
 

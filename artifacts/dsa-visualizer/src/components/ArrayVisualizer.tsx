@@ -16,7 +16,7 @@ export function ArrayVisualizer({ arrayState }: Props) {
 
   return (
     <div className="mb-2">
-      <div className="font-mono text-xs mb-2 uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.35)" }}>
+      <div className="font-mono text-sm mb-2 uppercase tracking-widest" style={{ color: "var(--dim)" }}>
         {name}
       </div>
       <div className="flex flex-wrap gap-0 overflow-x-auto pb-1">
@@ -26,17 +26,17 @@ export function ArrayVisualizer({ arrayState }: Props) {
 
           return (
             <div key={idx} className="flex flex-col items-center flex-shrink-0">
-              <div className="font-mono mb-1 w-10 text-center" style={{ color: "rgba(255,255,255,0.2)", fontSize: 9 }}>
+              <div className="font-mono mb-1.5 w-16 text-center" style={{ color: "var(--dim)", fontSize: 11 }}>
                 {idx}
               </div>
               <motion.div
                 layout
-                className="w-10 h-10 flex items-center justify-center font-mono text-sm font-bold border"
+                className="w-16 h-16 flex items-center justify-center font-mono font-bold border"
                 style={{
                   backgroundColor: isHighlighted ? "#fff" : "transparent",
                   borderColor: isHighlighted ? "#fff" : "rgba(255,255,255,0.14)",
                   color: isHighlighted ? "#000" : "rgba(255,255,255,0.65)",
-                  fontSize: 13,
+                  fontSize: 19,
                   borderRadius: 1,
                 }}
                 animate={{ scale: isHighlighted ? 1.1 : 1 }}

@@ -58,6 +58,7 @@ export function StepControls({
           onClick={onReset}
           disabled={atStart}
           title="Reset (R)"
+          aria-label="Reset"
           className="p-2 transition-colors hover:bg-elevated disabled:opacity-25"
           style={{ color: "var(--dim)" }}
         >
@@ -68,6 +69,7 @@ export function StepControls({
           onClick={onPrev}
           disabled={atStart}
           title="Prev (←)"
+          aria-label="Previous step"
           className="p-2 transition-colors hover:bg-elevated disabled:opacity-25"
           style={{ color: "var(--fg)" }}
         >
@@ -78,6 +80,7 @@ export function StepControls({
           onClick={onPlayPause}
           disabled={atEnd && !isPlaying}
           title={isPlaying ? "Pause (Space)" : "Play (Space)"}
+          aria-label={isPlaying ? "Pause" : "Play"}
           className="flex items-center gap-1.5 px-3 py-1.5 font-mono text-xs font-bold transition-all bg-acid text-ink disabled:opacity-30 hover:brightness-110"
         >
           {isPlaying ? <Pause size={12} fill="currentColor" /> : <Play size={12} fill="currentColor" />}
@@ -88,6 +91,7 @@ export function StepControls({
           onClick={onNext}
           disabled={atEnd}
           title="Next (→)"
+          aria-label="Next step"
           className="p-2 transition-colors hover:bg-elevated disabled:opacity-25"
           style={{ color: "var(--fg)" }}
         >
@@ -97,8 +101,15 @@ export function StepControls({
 
       {/* ── Scrub slider with bookmark markers ────────── */}
       <div
-        className="relative order-last sm:order-none w-full sm:w-auto sm:flex-1 basis-full sm:basis-auto min-w-0"
+        className="relative order-last sm:order-none w-full sm:w-auto sm:flex-1 basis-full sm:basis-auto min-w-0 rounded"
         style={{ height: 26 }}
+        tabIndex={0}
+        role="slider"
+        aria-label="Step scrubber"
+        aria-valuemin={1}
+        aria-valuemax={totalSteps}
+        aria-valuenow={currentStep + 1}
+        aria-valuetext={`Step ${currentStep + 1} of ${totalSteps}`}
       >
         <div
           className="absolute inset-0 flex items-center cursor-pointer"
@@ -109,10 +120,10 @@ export function StepControls({
             onJump(Math.round(ratio * (totalSteps - 1)));
           }}
         >
-          <div className="w-full relative" style={{ height: 2, background: "var(--line)" }}>
+          <div className="w-full relative" style={{ height: 4, background: "var(--line-strong)", borderRadius: 2 }}>
             <motion.div
               className="absolute left-0 top-0 bottom-0"
-              style={{ background: "var(--acid)" }}
+              style={{ background: "var(--acid)", borderRadius: 2 }}
               animate={{ width: `${pct}%` }}
               transition={{ duration: 0.12 }}
             />
@@ -135,22 +146,23 @@ export function StepControls({
               >
                 <button
                   onClick={(e) => { e.stopPropagation(); onJump(i); }}
+                  tabIndex={-1}
                   style={{ width: 20, height: 26, display: "flex", alignItems: "center", justifyContent: "center" }}
                   title={steps[i]?.description ?? `Step ${i + 1}`}
                 >
                   <motion.div
                     animate={{
-                      width: isActive ? 8 : isPast ? 5 : 4,
-                      height: isActive ? 8 : isPast ? 5 : 4,
-                      backgroundColor: isActive ? "#b6ff3b" : isPast ? "#8a8a93" : "rgba(255,255,255,0.16)",
+                      width: isActive ? 8 : isBookmarked ? 6 : isPast ? 5 : 4,
+                      height: isActive ? 8 : isBookmarked ? 6 : isPast ? 5 : 4,
+                      backgroundColor: isActive ? "#b6ff3b" : isBookmarked ? "#a78bfa" : isPast ? "#94949d" : "rgba(255,255,255,0.16)",
                     }}
                     transition={{ duration: 0.15 }}
                     style={{ borderRadius: 99 }}
                   />
                   {isBookmarked && (
                     <span
-                      className="absolute -top-0.5 font-mono font-bold"
-                      style={{ color: "var(--mark)", fontSize: 8 }}
+                      className="absolute -top-1 font-mono font-bold leading-none"
+                      style={{ color: "var(--mark)", fontSize: 10 }}
                     >
                       ★
                     </span>
@@ -177,6 +189,22 @@ export function StepControls({
             );
           })}
         </div>
+
+        {/* Playhead thumb */}
+        <motion.div
+          className="absolute top-1/2 pointer-events-none"
+          style={{
+            width: 14,
+            height: 14,
+            borderRadius: 99,
+            background: "var(--acid)",
+            boxShadow: "0 0 0 3px var(--ink)",
+            transform: "translate(-50%, -50%)",
+            zIndex: 10,
+          }}
+          animate={{ left: `${pct}%` }}
+          transition={{ duration: 0.12 }}
+        />
       </div>
 
       {/* ── Step counter ──────────────────────────────── */}
@@ -207,6 +235,7 @@ export function StepControls({
       <button
         onClick={() => onToggleBookmark(currentStep)}
         title="Bookmark step (B)"
+        aria-label="Bookmark step"
         className={`p-2 rounded-lg border transition-colors flex-shrink-0 ${
           bookmarked ? "bg-mark/10 border-mark text-mark" : "border-line text-dim hover:text-fg"
         }`}

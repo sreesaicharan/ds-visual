@@ -8,7 +8,7 @@ export function StackVisualizer({ stackState }: { stackState: StackState }) {
   return (
     <div>
       <div className="flex items-center gap-2 mb-2">
-        <p className="font-mono text-xs uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.35)" }}>
+        <p className="font-mono text-xs uppercase tracking-widest" style={{ color: "var(--dim)" }}>
           {name}
         </p>
         {lastAction && (
@@ -19,12 +19,12 @@ export function StackVisualizer({ stackState }: { stackState: StackState }) {
       </div>
 
       <div className="border inline-flex flex-col items-stretch" style={{ borderColor: "rgba(255,255,255,0.15)", minWidth: 90, background: "rgba(255,255,255,0.02)" }}>
-        <div className="font-mono text-center py-1 border-b" style={{ borderColor: "rgba(255,255,255,0.1)", color: "rgba(255,255,255,0.2)", fontSize: 9 }}>
+        <div className="font-mono text-center py-1 border-b" style={{ borderColor: "rgba(255,255,255,0.1)", color: "var(--dim)", fontSize: 9 }}>
           TOP
         </div>
 
         {reversed.length === 0 ? (
-          <div className="px-6 py-3 font-mono text-xs text-center" style={{ color: "rgba(255,255,255,0.18)" }}>
+          <div className="px-6 py-3 font-mono text-xs text-center" style={{ color: "var(--dim)" }}>
             (empty)
           </div>
         ) : (
@@ -68,7 +68,7 @@ export function QueueVisualizer({ queueState }: { queueState: QueueState }) {
   return (
     <div>
       <div className="flex items-center gap-2 mb-2">
-        <p className="font-mono text-xs uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.35)" }}>
+        <p className="font-mono text-xs uppercase tracking-widest" style={{ color: "var(--dim)" }}>
           {name}
         </p>
         {lastAction && (
@@ -79,7 +79,7 @@ export function QueueVisualizer({ queueState }: { queueState: QueueState }) {
       </div>
 
       <div className="flex items-center gap-0">
-        <div className="font-mono" style={{ color: "rgba(255,255,255,0.3)", fontSize: 10, marginRight: 4 }}>OUT←</div>
+        <div className="font-mono" style={{ color: "var(--dim)", fontSize: 10, marginRight: 4 }}>OUT←</div>
 
         <div className="border inline-flex flex-row" style={{ borderColor: "rgba(255,255,255,0.15)", background: "rgba(255,255,255,0.02)" }}>
           {items.length === 0 ? (
@@ -114,7 +114,7 @@ export function QueueVisualizer({ queueState }: { queueState: QueueState }) {
           )}
         </div>
 
-        <div className="font-mono" style={{ color: "rgba(255,255,255,0.3)", fontSize: 10, marginLeft: 4 }}>←IN</div>
+        <div className="font-mono" style={{ color: "var(--dim)", fontSize: 10, marginLeft: 4 }}>←IN</div>
       </div>
     </div>
   );
