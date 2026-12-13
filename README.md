@@ -16,6 +16,16 @@ Paste a DSA problem (or load one from the example bank), and the app produces an
 - Web: Vite 7, React 19, wouter (routing), Tailwind CSS v4, shadcn-style UI components, framer-motion, recharts
 - Codegen (optional): Orval from the OpenAPI spec
 
+## Dependencies
+
+The main dependencies in use include:
+
+- **Frontend and UI:** React, React DOM, Vite, TypeScript, Tailwind CSS, Framer Motion, Wouter, Lucide React, Radix UI components, and Zod.
+- **API:** Express, CORS, Pino logging, and the OpenAI SDK. The API calls Groq through that SDK.
+- **Visualization and utilities:** `html2canvas` for image export, plus `react-hook-form`, `date-fns`, `recharts`, `sonner`, and related UI packages. Some are scaffolding or component-library dependencies rather than central to the current app flow.
+- **Workspace tooling:** pnpm, Orval, Drizzle ORM/Drizzle Kit, PostgreSQL's `pg` driver, and esbuild.
+- **Present in package manifests but apparently unused by the current app code:** `@google/generative-ai`; also some API/database packages are declared without being used by the current routes.
+
 ## Repo map
 
 - `artifacts/api-server` — Express API (routes in `src/routes/`, bundled to `dist/` with esbuild)
