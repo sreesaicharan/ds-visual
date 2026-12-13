@@ -1,20 +1,21 @@
 import { useState, useRef, useMemo, useEffect } from "react";
-import { Link, useLocation } from "wouter";
+import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import {
   Loader2, AlertCircle, ArrowRight, Trash2,
-  Clock, Search, Shuffle, Link2, X, Flame, Zap, Trophy,
+  Clock, Search, Shuffle, Link2, X, Zap, Trophy,
   Grid3x3, Hash, ArrowLeftRight, GitBranch, Network, Layers, Table2, TrendingUp,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { analyzeProblem, API_BASE_URL } from "@/lib/ai/client";
+import { analyzeProblem } from "@/lib/ai/client";
 import { extractProblemFromUrl } from "@/lib/ai/extractProblem";
 import type { AnalysisResult } from "@/lib/ai/types";
 import { AnalysisError } from "@/lib/ai/types";
 import type { HistoryEntry } from "@/hooks/useHistory";
 import { computeStats } from "@/hooks/useStats";
 import { HeroVisual } from "@/components/HeroVisual";
+import { AppHeader } from "@/components/layout/AppHeader";
 
 interface ExampleDef {
   name: string;
@@ -119,7 +120,6 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
   const [filterTag, setFilterTag] = useState<string>("All");
   const [stage, setStage] = useState(0);
   const [online, setOnline] = useState(() => navigator.onLine);
-  const [apiOnline, setApiOnline] = useState<boolean | null>(null);
   const [retrySecs, setRetrySecs] = useState(0);
   const [slowRequest, setSlowRequest] = useState(false);
   const lastSubmitRef = useRef(0);
@@ -152,25 +152,6 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
     return () => {
       window.removeEventListener("online", goOnline);
       window.removeEventListener("offline", goOffline);
-    };
-  }, []);
-
-  // Header API indicator — poll /api/healthz on load, then every 30s.
-  useEffect(() => {
-    let cancelled = false;
-    const check = async () => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/api/healthz`);
-        if (!cancelled) setApiOnline(res.ok);
-      } catch {
-        if (!cancelled) setApiOnline(false);
-      }
-    };
-    check();
-    const id = window.setInterval(check, 30_000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
     };
   }, []);
 
@@ -294,47 +275,7 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
       )}
 
       {/* ── Header ─────────────────────────────────────────── */}
-      <header className="flex items-center justify-between px-4 sm:px-6 py-3 flex-shrink-0 border-b border-line">
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-bold tracking-tight" style={{ color: "var(--fg)" }}>
-            dsa<span style={{ color: "var(--acid)" }}>.</span>trace
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link
-            href="/compiler"
-            className="font-mono text-[11px] border px-2 py-0.5 rounded-lg border-line text-dim hover:text-fg transition-colors"
-            title="Open the in-browser Python compiler"
-          >
-            Compiler
-          </Link>
-          <span
-            className="flex items-center gap-1.5 font-mono text-[11px] border px-2 py-0.5 rounded-lg"
-            style={{
-              borderColor: "var(--line)",
-              color: apiOnline === null ? "var(--dim)" : apiOnline ? "var(--ok)" : "var(--bad)",
-            }}
-            title="API server status"
-          >
-            <span
-              className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-              style={{
-                background: apiOnline === null ? "var(--dim)" : apiOnline ? "var(--ok)" : "var(--bad)",
-              }}
-            />
-            {apiOnline === null ? "API …" : apiOnline ? "API online" : "API offline"}
-          </span>
-          {stats.streak > 0 && (
-            <span
-              className="flex items-center gap-1 font-mono text-xs border px-2 py-0.5 rounded-lg"
-              style={{ borderColor: "var(--line-strong)", color: "var(--signal)" }}
-            >
-              <Flame size={11} />
-              {stats.streak}
-            </span>
-          )}
-        </div>
-      </header>
+      <AppHeader streak={stats.streak} />
 
       <main className="flex-1 flex flex-col items-center px-4 sm:px-6 py-6 sm:py-10 gap-5">
         <motion.div

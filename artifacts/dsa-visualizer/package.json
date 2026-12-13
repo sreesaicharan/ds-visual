@@ -81,6 +81,7 @@
     "@codemirror/state": "catalog:",
     "@codemirror/view": "catalog:",
     "@google/generative-ai": "^0.24.1",
+    "@lezer/highlight": "catalog:",
     "html2canvas": "^1.4.1",
     "openai": "^6.42.0"
   }

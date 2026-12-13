@@ -123,3 +123,71 @@
 .op-input-hint code {
   color: var(--signal);
 }
+
+.op-tab:focus-visible,
+.op-icon-btn:focus-visible {
+  outline: 2px solid var(--acid);
+  outline-offset: -2px;
+}
+
+.op-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.op-icon-btn:hover {
+  color: var(--fg);
+  border-color: var(--line);
+}
+
+.op-trace-line {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.op-trace-line:hover {
+  color: var(--fg);
+}
+
+.op-trace-line:focus-visible {
+  outline: 2px solid var(--acid);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.op-footer {
+  flex-shrink: 0;
+  border-top: 1px solid var(--line);
+  padding: 6px 12px;
+  font-family: var(--app-font-mono);
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.op-outcome-ok {
+  color: var(--ok);
+}
+
+.op-outcome-err {
+  color: var(--bad);
+}
+
+.op-outcome-run {
+  color: var(--signal);
+}

@@ -3,17 +3,19 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: transparent;
+  background: var(--ink);
 }
 
 .compiler-editor-host .cm-editor {
   flex: 1;
   min-height: 0;
+  background: var(--ink);
   outline: none;
 }
 
 .compiler-editor-host .cm-scroller {
   overflow: auto;
+  font-size: var(--compiler-font-size, 13px);
 }
 
 .compiler-editor-host .cm-gutters {
@@ -27,4 +29,10 @@
 
 .compiler-editor-host .cm-cursor {
   border-left-color: var(--acid);
+}
+
+/* Python error line: red wash + bar at the gutter edge */
+.compiler-editor-host .cm-error-line {
+  background: rgba(248, 113, 113, 0.13);
+  box-shadow: inset 3px 0 0 var(--bad);
 }

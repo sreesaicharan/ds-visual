@@ -1,19 +1,65 @@
 import { useEffect, useRef } from "react";
-import { EditorView, keymap, lineNumbers, highlightActiveLine } from "@codemirror/view";
-import { EditorState, Prec } from "@codemirror/state";
+import { EditorView, keymap, lineNumbers, highlightActiveLine, Decoration, type DecorationSet } from "@codemirror/view";
+import { Compartment, EditorState, Prec, StateEffect, StateField } from "@codemirror/state";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-import { bracketMatching, defaultHighlightStyle, indentOnInput, syntaxHighlighting } from "@codemirror/language";
+import {
+  bracketMatching,
+  HighlightStyle,
+  indentOnInput,
+  syntaxHighlighting,
+} from "@codemirror/language";
+import { tags } from "@lezer/highlight";
 import { python } from "@codemirror/lang-python";
 import "./CodeEditor.css";
+
+// Design-token syntax theme: keyword=acid, number=signal, string=ok,
+// function/class=mark, comment=dim.
+const pythonHighlight = HighlightStyle.define([
+  { tag: tags.keyword, color: "var(--acid)" },
+  { tag: tags.number, color: "var(--signal)" },
+  { tag: tags.string, color: "var(--ok)" },
+  { tag: tags.function(tags.name), color: "var(--mark)" },
+  { tag: tags.className, color: "var(--mark)" },
+  { tag: tags.typeName, color: "var(--mark)" },
+  { tag: tags.comment, color: "var(--dim)", fontStyle: "italic" },
+]);
+
+const tabSizeCompartment = new Compartment();
+
+const setErrorLineEffect = StateEffect.define<number | null>();
+const errorLineMark = Decoration.line({ attributes: { class: "cm-error-line" } });
+const errorLineField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    deco = deco.map(tr.changes);
+    for (const effect of tr.effects) {
+      if (effect.is(setErrorLineEffect)) {
+        if (effect.value == null) {
+          deco = Decoration.none;
+        } else {
+          const line = tr.state.doc.line(Math.min(Math.max(1, effect.value), tr.state.doc.lines));
+          deco = Decoration.set([errorLineMark.range(line.from)]);
+        }
+      }
+    }
+    return deco;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
 
 interface Props {
   value: string;
   onChange: (value: string) => void;
   /** Fired on Ctrl/Cmd+Enter. */
   onRun?: () => void;
+  tabSize?: number;
+  /** 1-based line of the last Python error (red gutter marker + scroll), or undefined. */
+  errorLine?: number;
+  /** Click-to-jump request from the output panel (traceback line click). */
+  focusLine?: { line: number; nonce: number } | null;
 }
 
-export function CodeEditor({ value, onChange, onRun }: Props) {
+export function CodeEditor({ value, onChange, onRun, tabSize = 4, errorLine, focusLine }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
@@ -29,10 +75,12 @@ export function CodeEditor({ value, onChange, onRun }: Props) {
       extensions: [
         lineNumbers(),
         highlightActiveLine(),
+        errorLineField,
         history(),
         indentOnInput(),
         bracketMatching(),
-        syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+        python(),
+        syntaxHighlighting(pythonHighlight, { fallback: true }),
         Prec.highest(
           keymap.of([
             {
@@ -45,17 +93,21 @@ export function CodeEditor({ value, onChange, onRun }: Props) {
           ]),
         ),
         keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
+        tabSizeCompartment.of(EditorState.tabSize.of(tabSize)),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) onChangeRef.current(update.state.doc.toString());
         }),
         EditorView.theme({
-          "&": { height: "100%", backgroundColor: "transparent" },
-          ".cm-scroller": { fontFamily: "var(--app-font-mono)", fontSize: "13px", lineHeight: "1.55" },
+          "&": { height: "100%", backgroundColor: "var(--ink)" },
+          ".cm-scroller": { fontFamily: "var(--app-font-mono)", lineHeight: "1.55" },
           ".cm-content": { caretColor: "var(--acid)" },
+          ".cm-cursor": { borderLeftColor: "var(--acid)" },
           ".cm-gutter": { color: "var(--dim)" },
           ".cm-activeLine": { backgroundColor: "rgba(182,255,59,0.05)" },
           ".cm-activeLineGutter": { backgroundColor: "rgba(182,255,59,0.08)", color: "var(--fg)" },
-          ".cm-selectionBackground": { backgroundColor: "rgba(182,255,59,0.18) !important" },
+          ".cm-selectionBackground, .cm-selectionLayer .cm-selectionBackground": {
+            backgroundColor: "rgba(182,255,59,0.18) !important",
+          },
         }),
       ],
     });
@@ -66,17 +118,51 @@ export function CodeEditor({ value, onChange, onRun }: Props) {
       view.destroy();
       viewRef.current = null;
     };
-    // Editor is created once with the initial document; later value changes
-    // (e.g. Reset) are synced by the effect below.
+    // Editor is created once with the initial document/tab size; later value
+    // and tab-size changes are synced by the effects below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // External value changes (Reset / template / visualizer import).
   useEffect(() => {
     const view = viewRef.current;
     if (view && view.state.doc.toString() !== value) {
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } });
     }
   }, [value]);
+
+  // Tab size setting.
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: tabSizeCompartment.reconfigure(EditorState.tabSize.of(tabSize)),
+    });
+  }, [tabSize]);
+
+  // Error line: red gutter marker + scroll the line into view.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({ effects: setErrorLineEffect.of(errorLine ?? null) });
+    if (errorLine !== undefined) {
+      const line = view.state.doc.line(Math.min(Math.max(1, errorLine), view.state.doc.lines));
+      view.dispatch({
+        selection: { anchor: line.from },
+        effects: EditorView.scrollIntoView(line.from, { y: "center" }),
+      });
+    }
+  }, [errorLine]);
+
+  // Traceback click: jump cursor + viewport to the line.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || !focusLine) return;
+    const line = view.state.doc.line(Math.min(Math.max(1, focusLine.line), view.state.doc.lines));
+    view.dispatch({
+      selection: { anchor: line.from },
+      effects: EditorView.scrollIntoView(line.from, { y: "center" }),
+    });
+    view.focus();
+  }, [focusLine]);
 
   return <div ref={hostRef} className="compiler-editor-host" aria-label="Python code editor" />;
 }

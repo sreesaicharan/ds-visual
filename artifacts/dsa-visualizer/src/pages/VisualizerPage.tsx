@@ -3,9 +3,9 @@ import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { EASE_OUT } from "@/lib/motion";
 import {
-  ArrowLeft, Download, StickyNote, X, Keyboard,
+  Download, StickyNote, X, Keyboard,
   PanelRight, PanelRightClose, Code2, Layers,
-  MessageSquare, Loader2, Eye, Flame, ListOrdered,
+  MessageSquare, Loader2, Eye, ListOrdered,
 } from "lucide-react";
 import html2canvas from "html2canvas";
 import type { AnalysisResult } from "@/lib/ai/types";
@@ -18,6 +18,7 @@ import { TreeVisualizer } from "@/components/TreeVisualizer";
 import { GraphVisualizer } from "@/components/GraphVisualizer";
 import { MatrixVisualizer } from "@/components/MatrixVisualizer";
 import { StackVisualizer, QueueVisualizer } from "@/components/StackQueueVisualizer";
+import { AppHeader } from "@/components/layout/AppHeader";
 import { CodePanel } from "@/components/CodePanel";
 import { VariablesPanel } from "@/components/VariablesPanel";
 import { StepControls } from "@/components/StepControls";
@@ -550,106 +551,81 @@ export function VisualizerPage({ result, stats }: Props) {
       style={{ background: "var(--ink)" }}
     >
       {/* ── Header ───────────────────────────────────────── */}
-      <header className="px-3 sm:px-4 py-2 flex-shrink-0 flex items-center gap-2 border-b border-line">
-        <button
-          onClick={() => { stopPlay(); setLocation("/"); }}
-          aria-label="Back to analyze"
-          title="Back to analyze"
-          className="flex items-center gap-1.5 font-mono text-xs transition-colors flex-shrink-0 group"
-          style={{ color: "var(--dim)" }}
-        >
-          <ArrowLeft size={12} className="group-hover:-translate-x-0.5 transition-transform" />
-          <span className="hidden sm:inline">back</span>
-        </button>
+      <AppHeader
+        streak={stats.streak}
+        title={result.pattern}
+        right={
+          <>
+            {/* Complexity pills */}
+            <span className="hidden md:inline flex-shrink-0 font-mono text-[11px] border border-line px-2 py-0.5 rounded-lg" style={{ color: "var(--dim)" }}>
+              T:{result.complexity.time}
+            </span>
+            <span className="hidden lg:inline flex-shrink-0 font-mono text-[11px] border border-line px-2 py-0.5 rounded-lg" style={{ color: "var(--dim)" }}>
+              S:{result.complexity.space}
+            </span>
 
-        <span className="font-mono text-xs" style={{ color: "var(--dim)" }}>/</span>
+            {/* Recall toggle */}
+            <button
+              onClick={toggleRecallMode}
+              aria-label="Toggle recall mode"
+              className="flex items-center gap-1 font-mono text-xs border px-2 py-1 rounded-lg transition-all"
+              style={{
+                background: recallMode ? "var(--acid)" : "transparent",
+                borderColor: recallMode ? "var(--acid)" : "var(--line)",
+                color: recallMode ? "var(--ink)" : "var(--dim)",
+                fontWeight: recallMode ? 700 : 400,
+              }}
+              title="Guess before reveal"
+            >
+              <Eye size={11} />
+              <span className="hidden sm:inline">RECALL</span>
+            </button>
 
-        {/* Title */}
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="w-1.5 h-1.5 flex-shrink-0 rounded-full" style={{ background: "var(--acid)" }} />
-          <h1 className="text-sm font-semibold truncate min-w-0" style={{ color: "var(--fg)" }}>
-            {result.pattern}
-          </h1>
-        </div>
+            {/* Keyboard */}
+            <button
+              onClick={() => setShowKeys((v) => !v)}
+              aria-label="Keyboard shortcuts"
+              className="p-1.5 border border-line rounded-lg transition-all hidden sm:flex"
+              style={{
+                background: showKeys ? "var(--acid)" : "transparent",
+                color: showKeys ? "var(--ink)" : "var(--dim)",
+                borderColor: showKeys ? "var(--acid)" : "var(--line)",
+              }}
+              title="Keyboard shortcuts"
+            >
+              <Keyboard size={12} />
+            </button>
 
-        {/* Complexity pills (already shown pre-redesign) */}
-        <span className="hidden md:inline flex-shrink-0 font-mono text-[11px] border border-line px-2 py-0.5 rounded-lg" style={{ color: "var(--dim)" }}>
-          T:{result.complexity.time}
-        </span>
-        <span className="hidden lg:inline flex-shrink-0 font-mono text-[11px] border border-line px-2 py-0.5 rounded-lg" style={{ color: "var(--dim)" }}>
-          S:{result.complexity.space}
-        </span>
+            {/* Details drawer */}
+            <button
+              onClick={() => setShowSidebar((v) => !v)}
+              aria-label="Details"
+              className="p-1.5 border border-line rounded-lg transition-colors"
+              style={{
+                background: showSidebar ? "var(--acid)" : "transparent",
+                color: showSidebar ? "var(--ink)" : "var(--dim)",
+                borderColor: showSidebar ? "var(--acid)" : "var(--line)",
+              }}
+              title="Details"
+            >
+              {showSidebar ? <PanelRightClose size={12} /> : <PanelRight size={12} />}
+            </button>
 
-        {/* Streak pill (already shown pre-redesign) */}
-        {stats.streak > 0 && (
-          <span className="hidden sm:flex flex-shrink-0 items-center gap-1 font-mono text-[11px] border border-line px-2 py-0.5 rounded-lg" style={{ color: "var(--signal)" }}>
-            <Flame size={10} />
-            {stats.streak}
-          </span>
-        )}
-
-        <div className="ml-auto flex items-center gap-1.5">
-          {/* Recall toggle */}
-          <button
-            onClick={toggleRecallMode}
-            aria-label="Toggle recall mode"
-            className="flex items-center gap-1 font-mono text-xs border px-2 py-1 rounded-lg transition-all"
-            style={{
-              background: recallMode ? "var(--acid)" : "transparent",
-              borderColor: recallMode ? "var(--acid)" : "var(--line)",
-              color: recallMode ? "var(--ink)" : "var(--dim)",
-              fontWeight: recallMode ? 700 : 400,
-            }}
-            title="Guess before reveal"
-          >
-            <Eye size={11} />
-            <span className="hidden sm:inline">RECALL</span>
-          </button>
-
-          {/* Keyboard */}
-          <button
-            onClick={() => setShowKeys((v) => !v)}
-            aria-label="Keyboard shortcuts"
-            className="p-1.5 border border-line rounded-lg transition-all hidden sm:flex"
-            style={{
-              background: showKeys ? "var(--acid)" : "transparent",
-              color: showKeys ? "var(--ink)" : "var(--dim)",
-              borderColor: showKeys ? "var(--acid)" : "var(--line)",
-            }}
-            title="Keyboard shortcuts"
-          >
-            <Keyboard size={12} />
-          </button>
-
-          {/* Details drawer */}
-          <button
-            onClick={() => setShowSidebar((v) => !v)}
-            aria-label="Details"
-            className="p-1.5 border border-line rounded-lg transition-colors"
-            style={{
-              background: showSidebar ? "var(--acid)" : "transparent",
-              color: showSidebar ? "var(--ink)" : "var(--dim)",
-              borderColor: showSidebar ? "var(--acid)" : "var(--line)",
-            }}
-            title="Details"
-          >
-            {showSidebar ? <PanelRightClose size={12} /> : <PanelRight size={12} />}
-          </button>
-
-          {/* Export */}
-          <button
-            onClick={handleExport}
-            disabled={exporting}
-            aria-label="Export PNG"
-            className="flex items-center gap-1.5 font-mono text-xs border border-line px-2.5 py-1.5 rounded-lg transition-colors hover:bg-elevated hover:border-line-strong disabled:opacity-40"
-            style={{ color: "var(--fg)" }}
-            title="Export PNG"
-          >
-            <Download size={11} style={{ color: "var(--acid)" }} />
-            <span className="hidden sm:inline">{exporting ? "..." : "export PNG"}</span>
-          </button>
-        </div>
-      </header>
+            {/* Export */}
+            <button
+              onClick={handleExport}
+              disabled={exporting}
+              aria-label="Export PNG"
+              className="flex items-center gap-1.5 font-mono text-xs border border-line px-2.5 py-1.5 rounded-lg transition-colors hover:bg-elevated hover:border-line-strong disabled:opacity-40"
+              style={{ color: "var(--fg)" }}
+              title="Export PNG"
+            >
+              <Download size={11} style={{ color: "var(--acid)" }} />
+              <span className="hidden sm:inline">{exporting ? "..." : "export PNG"}</span>
+            </button>
+          </>
+        }
+      />
 
       {/* ── Keyboard hints ───────────────────────────────── */}
       <AnimatePresence>

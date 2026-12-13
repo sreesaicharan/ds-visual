@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocation } from "wouter";
+import { SquareTerminal } from "lucide-react";
 
 interface Props {
   code: string;
@@ -18,7 +20,17 @@ const LANG_LABELS: Record<Lang, { label: string; file: string }> = {
 
 export function CodePanel({ code, javaCode, cppCode, highlightStart, highlightEnd }: Props) {
   const [lang, setLang] = useState<Lang>("python");
+  const [, setLocation] = useLocation();
   const activeLineRef = useRef<HTMLDivElement>(null);
+
+  function openInCompiler() {
+    try {
+      sessionStorage.setItem("dsa-trace:compiler-import", code);
+    } catch {
+      // Storage unavailable — navigate anyway; the compiler opens with saved code.
+    }
+    setLocation("/compiler");
+  }
 
   const activeCode = lang === "python" ? code : lang === "java" ? javaCode : cppCode;
   const lines = activeCode.split("\n");
@@ -52,7 +64,19 @@ export function CodePanel({ code, javaCode, cppCode, highlightStart, highlightEn
           ))}
         </div>
 
-        <span className="ml-auto font-mono text-[10px]" style={{ color: "var(--dim)" }}>
+        {lang === "python" && (
+          <button
+            onClick={openInCompiler}
+            title="Open this Python code in the compiler"
+            className="ml-auto flex items-center gap-1.5 font-mono text-[11px] border border-line px-2 py-1 rounded-lg transition-colors hover:text-fg hover:border-line-strong"
+            style={{ color: "var(--dim)" }}
+          >
+            <SquareTerminal size={12} aria-hidden="true" />
+            Open in compiler
+          </button>
+        )}
+
+        <span className={`${lang === "python" ? "" : "ml-auto "}font-mono text-[10px]`} style={{ color: "var(--dim)" }}>
           {LANG_LABELS[lang].file}
         </span>
       </div>

@@ -199,8 +199,89 @@
 }
 
 /* <1024px: editor on top, output below, Run pinned in bottom bar */
+.compiler-select {
+  font-family: var(--app-font-mono);
+  font-size: 11px;
+  padding: 5px 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.compiler-select:focus-visible,
+.compiler-tool-btn:focus-visible,
+.compiler-run:focus-visible {
+  outline: 2px solid var(--acid);
+  outline-offset: 2px;
+}
+
+.compiler-setting {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--app-font-mono);
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.compiler-footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  font-family: var(--app-font-mono);
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.compiler-footer kbd {
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  padding: 0 4px;
+  background: var(--elevated);
+  color: var(--fg);
+  font-family: var(--app-font-mono);
+  font-size: 10px;
+}
+
+.compiler-failure {
+  padding: 20px;
+  gap: 10px;
+}
+
+.compiler-failure-title {
+  margin: 0;
+  font-family: var(--app-font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--bad);
+}
+
+.compiler-failure-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--dim);
+}
+
+.compiler-failure-btn {
+  align-self: flex-start;
+  margin-top: 4px;
+  color: var(--fg);
+}
+
 @media (max-width: 1023px) {
   .compiler-run-toolbar {
+    display: none;
+  }
+
+  .compiler-footer {
     display: none;
   }
 

@@ -8,6 +8,12 @@ export interface OutputChunk {
   text: string;
 }
 
+export type RunOutcome =
+  | { kind: "finished"; ms: number }
+  | { kind: "error"; line?: number }
+  | { kind: "stopped" }
+  | { kind: "timeout" };
+
 const RUN_TIMEOUT_MS = 10_000;
 const MAX_CHUNKS = 2000;
 
@@ -25,6 +31,7 @@ export function usePython() {
   const [output, setOutput] = useState<OutputChunk[]>([]);
   const [lastMs, setLastMs] = useState<number | undefined>(undefined);
   const [errorLine, setErrorLine] = useState<number | undefined>(undefined);
+  const [outcome, setOutcome] = useState<RunOutcome | undefined>(undefined);
 
   const workerRef = useRef<Worker | null>(null);
   const statusRef = useRef<PythonStatus>("loading");
@@ -72,6 +79,7 @@ export function usePython() {
         case "done":
           clearTimer();
           setLastMs(msg.ms);
+          setOutcome({ kind: "finished", ms: msg.ms });
           setStatusBoth("ready");
           break;
         case "error":
@@ -79,6 +87,7 @@ export function usePython() {
           if (statusRef.current === "running") {
             setStatusBoth("ready");
             setErrorLine(msg.line);
+            setOutcome({ kind: "error", line: msg.line });
             push("stderr", msg.message);
           } else {
             setStatusBoth("error");
@@ -109,6 +118,7 @@ export function usePython() {
       clearTimer();
       workerRef.current?.terminate();
       workerRef.current = null;
+      setOutcome(reason === "timeout" ? { kind: "timeout" } : { kind: "stopped" });
       push(
         "system",
         reason === "timeout"
@@ -126,6 +136,7 @@ export function usePython() {
       if (!worker || statusRef.current !== "ready") return;
       setLastMs(undefined);
       setErrorLine(undefined);
+      setOutcome(undefined);
       setStatusBoth("running");
       worker.postMessage({ type: "run", code, stdin });
       timeoutRef.current = window.setTimeout(() => stop("timeout"), RUN_TIMEOUT_MS);
@@ -137,7 +148,20 @@ export function usePython() {
     setOutput([]);
     setLastMs(undefined);
     setErrorLine(undefined);
+    setOutcome(undefined);
   }, []);
 
-  return { status, output, lastMs, errorLine, run, stop, clearOutput };
+  const clearErrorLine = useCallback(() => {
+    setErrorLine(undefined);
+  }, []);
+
+  /** Respawn the worker (used by the load-failure Retry button). */
+  const retry = useCallback(() => {
+    clearTimer();
+    workerRef.current?.terminate();
+    workerRef.current = null;
+    spawn();
+  }, [clearTimer, spawn]);
+
+  return { status, output, lastMs, errorLine, outcome, run, stop, clearOutput, clearErrorLine, retry };
 }
