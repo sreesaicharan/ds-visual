@@ -76,7 +76,25 @@ Then open <http://localhost:18577>. The app is at `/` (analyze) and `/visualize`
 | `PORT` | API server, Vite | API port (default 8080 in the Replit config); Vite port (18577) |
 | `BASE_PATH` | Vite | base path for the app (must be set; `/` here) |
 | `VITE_API_URL` | Vite frontend | Base URL of the API (e.g. `http://localhost:8080`); defaults to same-origin |
-| `GROQ_API_KEY` | API server | Groq API key for `/api/analyze`, `/api/explain-step`, `/api/step-chat`, `/api/extract-problem` |
+| `GROQ_API_KEY` | API server | Groq API key for `/api/analyze`, `/api/explain-step`, `/api/step-chat`, `/api/extract-problem` (required — server exits at startup without it) |
+| `ALLOWED_ORIGINS` | API server | Comma-separated CORS allowlist (e.g. `https://your-site.example,http://localhost:18577`). Empty = permissive in dev (`NODE_ENV` unset/development), deny cross-origin in production |
+| `ANALYZE_RATE_PER_MIN` | API server | Optional override for the `/api/analyze` rate limit (default `10`) |
+| `API_RATE_PER_MIN` | API server | Optional override for other `/api/*` routes (default `30`) |
+| `LOG_LEVEL` | API server | pino log level (default `info`) |
+
+## Deployment
+
+1. Build both artifacts (from the repo root, `pnpm install --ignore-scripts` first on Windows):
+   ```powershell
+   cd artifacts/api-server; node ./build.mjs
+   cd ../dsa-visualizer; $env:PORT='18577'; $env:BASE_PATH='/'; node node_modules/vite/bin/vite.js build --config vite.config.ts
+   ```
+2. Run the API with env set: `PORT`, `GROQ_API_KEY` (required — the server fails fast without it), and `ALLOWED_ORIGINS` set to your frontend's origin(s). Behind a reverse proxy, either serve the frontend same-origin (leave `VITE_API_URL` empty) or add the public site origin to `ALLOWED_ORIGINS`.
+3. Serve `artifacts/dsa-visualizer/dist/public` with any static host.
+4. Health check: `GET /api/healthz` → `{ "status": "ok" }`.
+5. Protection built in: per-IP rate limits (analyze 10/min, other routes 30/min → `429 { "error": "rate_limited", "retryAfter": <seconds> }` + `Retry-After` header), 100kb JSON body limit, 8,000-char problem-text cap, 45s Groq timeout (504), 48h/24h in-memory caches capped at 200 entries.
+
+To test the 429 path locally: start the API with `$env:ANALYZE_RATE_PER_MIN='2'`, then submit **Analyze** 3 times quickly — the 3rd shows the rate-limit toast with a live countdown and disables the button until it ends.
 
 ## Notes / gotchas
 

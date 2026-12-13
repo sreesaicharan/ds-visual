@@ -15,6 +15,11 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
+if (!process.env["GROQ_API_KEY"] && !process.env["VITE_GROQ_API_KEY"]) {
+  logger.fatal("GROQ_API_KEY is not configured — refusing to start. Set GROQ_API_KEY and retry.");
+  process.exit(1);
+}
+
 app.listen(port, (err) => {
   if (err) {
     logger.error({ err }, "Error listening on port");

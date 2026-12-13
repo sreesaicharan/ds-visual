@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AnalysisError, type AnalysisResult } from "./types";
-const API_BASE_URL = import.meta.env.VITE_API_URL || "";
+export const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
 // ── Helpers that accept ANY value and never throw ──────────────────────────
 const anyStr = z.any().transform((v) => (v == null ? "" : String(v)));
@@ -202,8 +202,84 @@ const analysisResultSchema = z.object({
   dryRun: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(dryRunStepSchema)),
 });
 
+// ── localStorage result cache (checked before the API, capped at 20) ──────
+const ANALYSIS_CACHE_KEY = "dsa-trace:analyze-cache:v1";
+const ANALYSIS_CACHE_MAX = 20;
+
+function hashProblemText(text: string): string {
+  const normalized = text.trim().toLowerCase();
+  let h = 0x811c9dc5;
+  for (let i = 0; i < normalized.length; i++) {
+    h ^= normalized.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return `${h.toString(16).padStart(8, "0")}:${normalized.length}`;
+}
+
+interface AnalysisCacheEntry {
+  ts: number;
+  result: AnalysisResult;
+}
+
+function readAnalysisCache(): Record<string, AnalysisCacheEntry> {
+  try {
+    const raw = localStorage.getItem(ANALYSIS_CACHE_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, AnalysisCacheEntry>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeAnalysisCache(cache: Record<string, AnalysisCacheEntry>): void {
+  try {
+    localStorage.setItem(ANALYSIS_CACHE_KEY, JSON.stringify(cache));
+  } catch {
+    // Quota/unavailable — the cache is best-effort only.
+  }
+}
+
+function getCachedAnalysis(problemText: string): AnalysisResult | undefined {
+  const key = hashProblemText(problemText);
+  const cache = readAnalysisCache();
+  const entry = cache[key];
+  if (!entry) return undefined;
+  const validation = analysisResultSchema.safeParse(entry.result);
+  if (!validation.success) {
+    delete cache[key];
+    writeAnalysisCache(cache);
+    return undefined;
+  }
+  entry.ts = Date.now(); // LRU refresh
+  writeAnalysisCache(cache);
+  return validation.data;
+}
+
+function setCachedAnalysis(problemText: string, result: AnalysisResult): void {
+  const cache = readAnalysisCache();
+  cache[hashProblemText(problemText)] = { ts: Date.now(), result };
+  const keys = Object.keys(cache).sort((a, b) => cache[a].ts - cache[b].ts);
+  while (keys.length > ANALYSIS_CACHE_MAX) {
+    const oldest = keys.shift();
+    if (oldest) delete cache[oldest];
+  }
+  writeAnalysisCache(cache);
+}
+
+function retryAfterFromResponse(response: Response, bodyRetryAfter?: number): number | undefined {
+  if (typeof bodyRetryAfter === "number" && Number.isFinite(bodyRetryAfter)) return bodyRetryAfter;
+  const header = response.headers.get("retry-after");
+  if (!header) return undefined;
+  const secs = Number(header);
+  return Number.isFinite(secs) ? Math.ceil(secs) : undefined;
+}
+
 // ── Public API ─────────────────────────────────────────────────────────────
 export async function analyzeProblem(problemText: string): Promise<AnalysisResult> {
+  const cached = getCachedAnalysis(problemText);
+  if (cached) return cached;
+
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}/api/analyze`, {
@@ -215,18 +291,32 @@ export async function analyzeProblem(problemText: string): Promise<AnalysisResul
     throw new AnalysisError(
       "Network error — could not reach the server. Check your connection.",
       err,
+      { code: "network" },
     );
   }
 
-  let body: { result?: unknown; error?: string };
+  let body: { result?: unknown; error?: string; retryAfter?: number };
   try {
     body = await response.json();
   } catch {
-    throw new AnalysisError(`Server returned an unreadable response (HTTP ${response.status}).`);
+    throw new AnalysisError(
+      `Server returned an unreadable response (HTTP ${response.status}).`,
+      undefined,
+      { status: response.status, code: "invalid_response" },
+    );
   }
 
   if (!response.ok) {
-    throw new AnalysisError(body.error ?? `Server error: HTTP ${response.status}`);
+    const retryAfter = retryAfterFromResponse(response, body.retryAfter);
+    const code =
+      response.status === 429 ? "rate_limited" : response.status === 504 ? "timeout" : undefined;
+    const message =
+      response.status === 429
+        ? "Too many requests — the server is rate limiting. Try again shortly."
+        : response.status === 504
+          ? "The AI request timed out. Please try again."
+          : (body.error ?? `Server error: HTTP ${response.status}`);
+    throw new AnalysisError(message, undefined, { status: response.status, retryAfter, code });
   }
 
   const validation = analysisResultSchema.safeParse(body.result);
@@ -234,8 +324,10 @@ export async function analyzeProblem(problemText: string): Promise<AnalysisResul
     throw new AnalysisError(
       `AI response has an unexpected structure: ${validation.error.issues.map((i) => i.message).join(", ")}. Please try again.`,
       validation.error,
+      { status: response.status, code: "invalid_response" },
     );
   }
 
+  setCachedAnalysis(problemText, validation.data);
   return validation.data;
 }

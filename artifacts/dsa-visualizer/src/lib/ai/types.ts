@@ -186,11 +186,19 @@ export interface AnalysisResult {
 }
 
 export class AnalysisError extends Error {
+  readonly status?: number;
+  readonly retryAfter?: number;
+  readonly code?: string;
+
   constructor(
     message: string,
     public readonly cause?: unknown,
+    options?: { status?: number; retryAfter?: number; code?: string },
   ) {
     super(message);
     this.name = "AnalysisError";
+    this.status = options?.status;
+    this.retryAfter = options?.retryAfter;
+    this.code = options?.code;
   }
 }

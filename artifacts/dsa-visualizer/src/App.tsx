@@ -7,6 +7,7 @@ import { AnalyzePage } from "@/pages/AnalyzePage";
 import { VisualizerPage } from "@/pages/VisualizerPage";
 import { useHistory } from "@/hooks/useHistory";
 import { computeStats } from "@/hooks/useStats";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 
 function NotFound() {
   return (
@@ -30,7 +31,8 @@ function App() {
     // Shared motion config: respect the OS reduced-motion preference app-wide.
     <MotionConfig reducedMotion="user">
       <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-        <Switch>
+        <ErrorBoundary>
+          <Switch>
           <Route
             path="/"
             component={() => (
@@ -47,7 +49,8 @@ function App() {
             component={() => <VisualizerPage result={result} stats={stats} />}
           />
           <Route component={NotFound} />
-        </Switch>
+          </Switch>
+        </ErrorBoundary>
 
         <Toaster
           theme="dark"

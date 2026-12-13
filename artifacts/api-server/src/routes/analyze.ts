@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Response } from "express";
 import OpenAI from "openai";
 import { createHash } from "crypto";
 
@@ -15,24 +15,156 @@ const CACHE_TTL_MS = 48 * 60 * 60 * 1000;
 const responseCache = new Map<string, CacheEntry>();
 const explainCache = new Map<string, { text: string; ts: number }>();
 const EXPLAIN_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_CACHE_ENTRIES = 200;
+const GROQ_TIMEOUT_MS = 45_000;
 
 function cacheKey(text: string): string {
   return createHash("sha256").update(text.trim().toLowerCase()).digest("hex");
 }
 
-function getCached(text: string): CacheEntry | undefined {
-  const entry = responseCache.get(cacheKey(text));
+// Simple LRU: Map preserves insertion order; hits refresh recency,
+// writes evict the oldest entry once the cap is reached.
+function getCachedByKey(key: string): CacheEntry | undefined {
+  const entry = responseCache.get(key);
   if (!entry) return undefined;
-  if (Date.now() - entry.ts > CACHE_TTL_MS) { responseCache.delete(cacheKey(text)); return undefined; }
+  if (Date.now() - entry.ts > CACHE_TTL_MS) { responseCache.delete(key); return undefined; }
+  responseCache.delete(key);
+  responseCache.set(key, entry);
   return entry;
 }
 
-function setCache(text: string, result: unknown, model: string): void {
-  if (responseCache.size >= 200) {
-    const oldest = [...responseCache.entries()].sort((a, b) => a[1].ts - b[1].ts)[0];
-    if (oldest) responseCache.delete(oldest[0]);
+function setCacheByKey(key: string, result: unknown, model: string): void {
+  responseCache.delete(key);
+  while (responseCache.size >= MAX_CACHE_ENTRIES) {
+    const oldest = responseCache.keys().next().value;
+    if (oldest === undefined) break;
+    responseCache.delete(oldest);
   }
-  responseCache.set(cacheKey(text), { result, ts: Date.now(), model });
+  responseCache.set(key, { result, ts: Date.now(), model });
+}
+
+function getExplainCached(key: string): string | undefined {
+  const entry = explainCache.get(key);
+  if (!entry) return undefined;
+  if (Date.now() - entry.ts > EXPLAIN_TTL_MS) { explainCache.delete(key); return undefined; }
+  explainCache.delete(key);
+  explainCache.set(key, entry);
+  return entry.text;
+}
+
+function setExplainCached(key: string, text: string): void {
+  explainCache.delete(key);
+  while (explainCache.size >= MAX_CACHE_ENTRIES) {
+    const oldest = explainCache.keys().next().value;
+    if (oldest === undefined) break;
+    explainCache.delete(oldest);
+  }
+  explainCache.set(key, { text, ts: Date.now() });
+}
+
+// Identical in-flight analyze requests share one promise (dedupe).
+const inFlight = new Map<string, Promise<{ parsed: unknown; model: string }>>();
+
+/** Log-safe error summary — never raw errors (may carry headers/request data). */
+function errInfo(err: unknown): { status?: number; message: string } {
+  const status = (err as { status?: unknown })?.status;
+  return {
+    status: typeof status === "number" ? status : undefined,
+    message: err instanceof Error ? err.message : String(err),
+  };
+}
+
+class UpstreamError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+    public retryAfter?: number,
+  ) {
+    super(message);
+    this.name = "UpstreamError";
+  }
+}
+
+function isTimeoutError(err: unknown): boolean {
+  const e = err as { code?: unknown; name?: unknown };
+  return e?.code === "GROQ_TIMEOUT" || e?.name === "AbortError";
+}
+
+function retryAfterOf(err: unknown): number | undefined {
+  const anyErr = err as {
+    headers?: { get?: (k: string) => string | null } | Record<string, string | undefined>;
+    response?: { headers?: { get?: (k: string) => string | null } | Record<string, string | undefined> };
+  };
+  const read = (h: typeof anyErr.headers): string | undefined => {
+    if (!h) return undefined;
+    if (typeof h.get === "function") return h.get("retry-after") ?? undefined;
+    return (h as Record<string, string | undefined>)["retry-after"];
+  };
+  const raw = read(anyErr?.headers) ?? read(anyErr?.response?.headers);
+  if (!raw) return undefined;
+  const secs = Number(raw);
+  if (Number.isFinite(secs)) return Math.max(0, Math.ceil(secs));
+  const when = Date.parse(raw);
+  if (!Number.isNaN(when)) return Math.max(0, Math.ceil((when - Date.now()) / 1000));
+  return undefined;
+}
+
+function isTransientError(err: unknown): boolean {
+  if (isTimeoutError(err) || isRateLimitError(err)) return false;
+  const status = (err as { status?: unknown })?.status;
+  if (typeof status === "number") return status >= 500;
+  const name = (err as { name?: unknown })?.name;
+  if (name === "APIConnectionError") return true;
+  return (
+    err instanceof Error &&
+    /connection|network|fetch failed|socket|ECONNRESET|ETIMEDOUT/i.test(err.message)
+  );
+}
+
+type ChatParams = Parameters<InstanceType<typeof OpenAI>["chat"]["completions"]["create"]>[0];
+
+/** One Groq chat call with a 45s AbortController timeout. Returns text content. */
+async function groqText(client: OpenAI, params: ChatParams): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), GROQ_TIMEOUT_MS);
+  try {
+    const response = (await client.chat.completions.create(params, {
+      signal: controller.signal,
+    })) as { choices?: Array<{ message?: { content?: string | null } | null }> };
+    return response.choices?.[0]?.message?.content ?? "";
+  } catch (err) {
+    if (controller.signal.aborted) {
+      const timeoutErr = new Error(`Groq request timed out after ${GROQ_TIMEOUT_MS / 1000}s`) as Error & {
+        code?: string;
+      };
+      timeoutErr.code = "GROQ_TIMEOUT";
+      throw timeoutErr;
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function sendUpstreamError(res: Response, err: unknown, prefix = "AI API error"): void {
+  if (isTimeoutError(err) || (err instanceof UpstreamError && err.status === 504)) {
+    res.status(504).json({ error: "AI request timed out. Please try again." });
+    return;
+  }
+  const retryAfter =
+    err instanceof UpstreamError && err.status === 429
+      ? err.retryAfter
+      : isRateLimitError(err)
+        ? retryAfterOf(err)
+        : undefined;
+  if (retryAfter !== undefined || (err instanceof UpstreamError && err.status === 429)) {
+    const secs = retryAfter ?? 60;
+    res.set("Retry-After", String(secs));
+    res.status(429).json({ error: "rate_limited", retryAfter: secs });
+    return;
+  }
+  const detail = err instanceof Error ? err.message : String(err);
+  res.status(502).json({ error: `${prefix}: ${detail}` });
 }
 
 const SYSTEM_PROMPT = `You are a DSA (Data Structures and Algorithms) expert. Analyze a programming problem and produce a structured dry-run of the algorithm.
@@ -119,17 +251,25 @@ router.post("/analyze", async (req, res) => {
     res.status(400).json({ error: "problemText is required and must be a non-empty string." }); return;
   }
 
-  const cached = getCached(problemText);
+  if (problemText.length > 8000) {
+    res.status(400).json({ error: "Problem text is too long (max 8000 characters)." });
+    return;
+  }
+
+  const key = cacheKey(problemText);
+  const problem: string = problemText;
+  const cached = getCachedByKey(key);
   if (cached) {
     req.log.info({ model: cached.model }, "analyze: cache hit");
+    res.locals.model = cached.model;
     res.json({ result: cached.result, cached: true, model: cached.model });
     return;
   }
 
   const client = new OpenAI({ apiKey, baseURL: "https://api.groq.com/openai/v1" });
 
-  async function callModel(model: string, prompt: string): Promise<string> {
-    const response = await client.chat.completions.create({
+  async function callModelOnce(model: string, prompt: string): Promise<string> {
+    return groqText(client, {
       model,
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
@@ -138,70 +278,81 @@ router.post("/analyze", async (req, res) => {
       response_format: { type: "json_object" },
       temperature: 0.2,
     });
-    return response.choices[0]?.message?.content ?? "";
+  }
+
+  // Retry once on 5xx/network errors only; 429/timeout/other fail fast.
+  async function callModel(model: string, prompt: string): Promise<string> {
+    try {
+      return await callModelOnce(model, prompt);
+    } catch (err) {
+      if (isRateLimitError(err) || isTimeoutError(err) || !isTransientError(err)) throw err;
+      return callModelOnce(model, prompt);
+    }
   }
 
   async function callWithFallback(prompt: string): Promise<{ text: string; model: string }> {
     let lastErr: unknown;
+    let rateRetryAfter: number | undefined;
+    let sawRateLimit = false;
     for (const model of MODELS) {
       try {
         const text = await callModel(model, prompt);
         return { text, model };
       } catch (err) {
         lastErr = err;
-        if (isRateLimitError(err) && model !== MODELS[MODELS.length - 1]) {
-          req.log.warn({ model }, "analyze: 429 on model, trying fallback");
+        if (isTimeoutError(err)) throw new UpstreamError(504, "Groq request timed out after 45s");
+        if (isRateLimitError(err)) {
+          sawRateLimit = true;
+          rateRetryAfter = retryAfterOf(err) ?? rateRetryAfter;
+          req.log.warn({ model, err: errInfo(err) }, "analyze: 429 on model, trying fallback");
           continue;
         }
-        throw err;
+        req.log.warn({ model, err: errInfo(err) }, "analyze: model failed, trying fallback");
       }
     }
+    if (sawRateLimit) throw new UpstreamError(429, "Groq rate limit on all models", rateRetryAfter);
     throw lastErr;
   }
 
-  let rawText: string;
-  let usedModel: string;
-  try {
-    const result = await callWithFallback(buildUserPrompt(problemText));
-    rawText = result.text;
-    usedModel = result.model;
-  } catch (err) {
-    req.log.error({ err }, "analyze: all models failed");
-    const detail = err instanceof Error ? err.message : String(err);
-    if (isRateLimitError(err)) {
-      res.status(429).json({ error: "The service has hit its daily AI token limit. Please try again in a few hours, or come back tomorrow." });
-    } else {
-      res.status(502).json({ error: `AI API error: ${detail}` });
-    }
-    return;
-  }
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(stripFences(rawText));
-  } catch {
-    let retryText: string;
+  async function doAnalyze(): Promise<{ parsed: unknown; model: string }> {
+    const first = await callWithFallback(buildUserPrompt(problem));
+    let parsed: unknown;
+    let usedModel = first.model;
     try {
-      const result = await callWithFallback(buildRetryPrompt(problemText));
-      retryText = result.text;
-      usedModel = result.model;
-    } catch (err) {
-      req.log.error({ err }, "analyze: retry failed");
-      const detail = err instanceof Error ? err.message : String(err);
-      res.status(502).json({ error: `AI API error on retry: ${detail}` });
-      return;
-    }
-    try {
-      parsed = JSON.parse(stripFences(retryText));
+      parsed = JSON.parse(stripFences(first.text));
     } catch {
-      res.status(502).json({ error: "Could not parse the AI response as JSON after two attempts. Please try again." });
-      return;
+      const retry = await callWithFallback(buildRetryPrompt(problem));
+      usedModel = retry.model;
+      try {
+        parsed = JSON.parse(stripFences(retry.text));
+      } catch {
+        throw new Error("Could not parse the AI response as JSON after two attempts. Please try again.");
+      }
     }
+    setCacheByKey(key, parsed, usedModel);
+    return { parsed, model: usedModel };
   }
 
-  setCache(problemText, parsed, usedModel);
-  req.log.info({ model: usedModel }, "analyze: success");
-  res.json({ result: parsed, cached: false, model: usedModel });
+  // Dedupe: identical concurrent requests share the same in-flight promise.
+  let promise = inFlight.get(key);
+  if (!promise) {
+    promise = doAnalyze();
+    inFlight.set(key, promise);
+    const cleanup = () => {
+      if (inFlight.get(key) === promise) inFlight.delete(key);
+    };
+    promise.then(cleanup, cleanup);
+  }
+
+  try {
+    const { parsed, model } = await promise;
+    res.locals.model = model;
+    req.log.info({ model }, "analyze: success");
+    res.json({ result: parsed, cached: false, model });
+  } catch (err) {
+    req.log.error({ err: errInfo(err) }, "analyze: failed");
+    sendUpstreamError(res, err);
+  }
 });
 
 // ── /api/explain-step ────────────────────────────────────────────────────────
@@ -224,9 +375,9 @@ router.post("/explain-step", async (req, res) => {
     .update(`explain:${safeMode}:${stepDescription.trim().toLowerCase()}`)
     .digest("hex");
 
-  const cached = explainCache.get(key);
-  if (cached && Date.now() - cached.ts < EXPLAIN_TTL_MS) {
-    res.json({ explanation: cached.text }); return;
+  const cachedText = getExplainCached(key);
+  if (cachedText !== undefined) {
+    res.json({ explanation: cachedText }); return;
   }
 
   const systemPrompt =
@@ -237,24 +388,30 @@ router.post("/explain-step", async (req, res) => {
   const client = new OpenAI({ apiKey, baseURL: "https://api.groq.com/openai/v1" });
 
   try {
-    const resp = await client.chat.completions.create({
-      model: "qwen/qwen3.8-27b",
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: `Pattern: ${safePattern}\nStep: ${stepDescription}\n\nRe-explain this step in a ${safeMode === "simpler" ? "simpler, beginner-friendly" : "more technical and precise"} way.` },
-      ],
-      temperature: 0.35,
-      max_tokens: 220,
-    });
-    const explanation = resp.choices[0]?.message?.content?.trim() ?? "";
-    explainCache.set(key, { text: explanation, ts: Date.now() });
+    const explanation = (
+      await groqText(client, {
+        model: "qwen/qwen3.8-27b",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: `Pattern: ${safePattern}\nStep: ${stepDescription}\n\nRe-explain this step in a ${safeMode === "simpler" ? "simpler, beginner-friendly" : "more technical and precise"} way.` },
+        ],
+        temperature: 0.35,
+        max_tokens: 220,
+      })
+    ).trim();
+    setExplainCached(key, explanation);
+    res.locals.model = "qwen/qwen3.8-27b";
     req.log.info({ mode: safeMode }, "explain-step: success");
     res.json({ explanation });
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
-    req.log.error({ err }, "explain-step: failed");
-    if (isRateLimitError(err)) {
-      res.status(429).json({ error: "Rate limit reached. Try again later." });
+    req.log.error({ err: errInfo(err) }, "explain-step: failed");
+    if (isTimeoutError(err)) {
+      res.status(504).json({ error: "AI request timed out. Please try again." });
+    } else if (isRateLimitError(err)) {
+      const retryAfter = retryAfterOf(err) ?? 60;
+      res.set("Retry-After", String(retryAfter));
+      res.status(429).json({ error: "rate_limited", retryAfter });
     } else {
       res.status(502).json({ error: `AI error: ${detail}` });
     }
@@ -295,23 +452,29 @@ Question: ${question}`;
 
   const client = new OpenAI({ apiKey, baseURL: "https://api.groq.com/openai/v1" });
   try {
-    const resp = await client.chat.completions.create({
-      model: "qwen/qwen3.8-27b",
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-      temperature: 0.3,
-      max_tokens: 280,
-    });
-    const answer = resp.choices[0]?.message?.content?.trim() ?? "";
+    const answer = (
+      await groqText(client, {
+        model: "qwen/qwen3.8-27b",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+        temperature: 0.3,
+        max_tokens: 280,
+      })
+    ).trim();
+    res.locals.model = "qwen/qwen3.8-27b";
     req.log.info({ pattern: safePattern }, "step-chat: success");
     res.json({ answer });
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
-    req.log.error({ err }, "step-chat: failed");
-    if (isRateLimitError(err)) {
-      res.status(429).json({ error: "Rate limit reached. Try again later." });
+    req.log.error({ err: errInfo(err) }, "step-chat: failed");
+    if (isTimeoutError(err)) {
+      res.status(504).json({ error: "AI request timed out. Please try again." });
+    } else if (isRateLimitError(err)) {
+      const retryAfter = retryAfterOf(err) ?? 60;
+      res.set("Retry-After", String(retryAfter));
+      res.status(429).json({ error: "rate_limited", retryAfter });
     } else {
       res.status(502).json({ error: `AI error: ${detail}` });
     }
@@ -329,10 +492,10 @@ router.post("/extract-problem", async (req, res) => {
   }
 
   const cacheKeyStr = createHash("sha256").update(`extract:${url.trim().toLowerCase()}`).digest("hex");
-  const cached = explainCache.get(cacheKeyStr);
-  if (cached && Date.now() - cached.ts < EXPLAIN_TTL_MS) {
+  const cachedText = getExplainCached(cacheKeyStr);
+  if (cachedText !== undefined) {
     try {
-      const parsed = JSON.parse(cached.text) as { title?: string; fullText?: string };
+      const parsed = JSON.parse(cachedText) as { title?: string; fullText?: string };
       res.json({ title: parsed.title ?? "", fullText: parsed.fullText ?? "", cached: true });
       return;
     } catch { /* fall through */ }
@@ -350,26 +513,32 @@ Use the URL slug to identify the problem. Include: problem title, description, i
 
   const client = new OpenAI({ apiKey, baseURL: "https://api.groq.com/openai/v1" });
   try {
-    const resp = await client.chat.completions.create({
-      model: "qwen/qwen3.8-27b",
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: `Extract problem from URL: ${url.trim()}` },
-      ],
-      response_format: { type: "json_object" },
-      temperature: 0.1,
-      max_tokens: 700,
-    });
-    const text = stripFences(resp.choices[0]?.message?.content ?? "{}");
+    const text = stripFences(
+      await groqText(client, {
+        model: "qwen/qwen3.8-27b",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: `Extract problem from URL: ${url.trim()}` },
+        ],
+        response_format: { type: "json_object" },
+        temperature: 0.1,
+        max_tokens: 700,
+      }),
+    );
     const parsed = JSON.parse(text) as { title?: string; fullText?: string };
-    explainCache.set(cacheKeyStr, { text: JSON.stringify(parsed), ts: Date.now() });
+    setExplainCached(cacheKeyStr, JSON.stringify(parsed));
+    res.locals.model = "qwen/qwen3.8-27b";
     req.log.info({ url: url.trim() }, "extract-problem: success");
     res.json({ title: parsed.title ?? "", fullText: parsed.fullText ?? "" });
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
-    req.log.error({ err }, "extract-problem: failed");
-    if (isRateLimitError(err)) {
-      res.status(429).json({ error: "Rate limit reached. Try again later." });
+    req.log.error({ err: errInfo(err) }, "extract-problem: failed");
+    if (isTimeoutError(err)) {
+      res.status(504).json({ error: "AI request timed out. Please try again." });
+    } else if (isRateLimitError(err)) {
+      const retryAfter = retryAfterOf(err) ?? 60;
+      res.set("Retry-After", String(retryAfter));
+      res.status(429).json({ error: "rate_limited", retryAfter });
     } else {
       res.status(502).json({ error: `AI error: ${detail}` });
     }

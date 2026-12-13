@@ -8,7 +8,7 @@ import {
   Grid3x3, Hash, ArrowLeftRight, GitBranch, Network, Layers, Table2, TrendingUp,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { analyzeProblem } from "@/lib/ai/client";
+import { analyzeProblem, API_BASE_URL } from "@/lib/ai/client";
 import { extractProblemFromUrl } from "@/lib/ai/extractProblem";
 import type { AnalysisResult } from "@/lib/ai/types";
 import { AnalysisError } from "@/lib/ai/types";
@@ -81,6 +81,20 @@ function timeAgo(ts: number): string {
   return `${dy}d ago`;
 }
 
+/** Map typed API errors to a clear, user-facing message per failure kind. */
+function describeAnalyzeError(err: unknown): string {
+  if (!(err instanceof AnalysisError)) return "Something went wrong. Try again.";
+  if (err.status === 504 || err.code === "timeout")
+    return "The AI request timed out (45s). Please try again.";
+  if (err.status === 400 || err.status === 413)
+    return "Your problem text was rejected — it may be too long (max ~8,000 characters) or malformed.";
+  if (err.code === "network")
+    return "Network error — could not reach the server. Check your connection and try again.";
+  if (err.code === "invalid_response")
+    return "The server returned an invalid response. Please try again.";
+  return err.message;
+}
+
 type InputMode = "text" | "url";
 
 interface Props {
@@ -104,6 +118,12 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
   const [filterDiff, setFilterDiff] = useState<string>("All");
   const [filterTag, setFilterTag] = useState<string>("All");
   const [stage, setStage] = useState(0);
+  const [online, setOnline] = useState(() => navigator.onLine);
+  const [apiOnline, setApiOnline] = useState<boolean | null>(null);
+  const [retrySecs, setRetrySecs] = useState(0);
+  const [slowRequest, setSlowRequest] = useState(false);
+  const lastSubmitRef = useRef(0);
+  const retrySecsRef = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const stats = computeStats(history);
@@ -123,6 +143,57 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
     return () => window.clearInterval(id);
   }, [loading]);
 
+  // Online/offline tracking — banner + disabled Analyze while offline.
+  useEffect(() => {
+    const goOnline = () => setOnline(true);
+    const goOffline = () => setOnline(false);
+    window.addEventListener("online", goOnline);
+    window.addEventListener("offline", goOffline);
+    return () => {
+      window.removeEventListener("online", goOnline);
+      window.removeEventListener("offline", goOffline);
+    };
+  }, []);
+
+  // Header API indicator — poll /api/healthz on load, then every 30s.
+  useEffect(() => {
+    let cancelled = false;
+    const check = async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/healthz`);
+        if (!cancelled) setApiOnline(res.ok);
+      } catch {
+        if (!cancelled) setApiOnline(false);
+      }
+    };
+    check();
+    const id = window.setInterval(check, 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, []);
+
+  // 429 countdown — ticks the toast each second, re-enables Analyze at zero.
+  useEffect(() => {
+    if (retrySecs <= 0) return;
+    const id = window.setInterval(() => {
+      const next = Math.max(0, retrySecsRef.current - 1);
+      retrySecsRef.current = next;
+      setRetrySecs(next);
+      if (next > 0) {
+        toast.loading(`Too many requests — retry in ${next}s`, { id: "analyze-rate-limit" });
+      } else {
+        toast.success("Rate limit ended — you can analyze again", {
+          id: "analyze-rate-limit",
+          duration: 3000,
+        });
+      }
+    }, 1000);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [retrySecs > 0]);
+
   const filteredExamples = useMemo(() => {
     return EXAMPLES.filter((ex) => {
       const q = search.toLowerCase();
@@ -135,23 +206,48 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
 
   async function handleAnalyze() {
     if (!problemText.trim() || loading) return;
+    if (!online) {
+      toast.error("You're offline", { description: "Reconnect to analyze a problem." });
+      return;
+    }
+    if (retrySecsRef.current > 0) return;
+    const now = Date.now();
+    if (now - lastSubmitRef.current < 2000) return; // 2s double-submit cooldown
+    lastSubmitRef.current = now;
+
     setLoading(true);
     setError(null);
     setStage(0);
+    setSlowRequest(false);
+    const slowTimer = window.setTimeout(() => setSlowRequest(true), 4000);
     try {
       const result = await analyzeProblem(problemText);
       addToHistory(result, problemText);
       onResult(result);
       setLocation("/visualize");
     } catch (err) {
-      const message = err instanceof AnalysisError ? err.message : "Something went wrong. Try again.";
-      setError(message);
       setStage(0);
+      if (err instanceof AnalysisError && err.status === 429) {
+        const secs = Math.max(1, err.retryAfter ?? 30);
+        retrySecsRef.current = secs;
+        setRetrySecs(secs);
+        setError(`Rate limited — try again in ${secs}s. Your text above is preserved.`);
+        toast.loading(`Too many requests — retry in ${secs}s`, {
+          id: "analyze-rate-limit",
+          duration: secs * 1000 + 5000,
+          action: { label: "Retry", onClick: () => handleAnalyze() },
+        });
+        return;
+      }
+      const message = describeAnalyzeError(err);
+      setError(message);
       toast.error("Analysis failed", {
         description: message,
         action: { label: "Retry", onClick: () => handleAnalyze() },
       });
     } finally {
+      window.clearTimeout(slowTimer);
+      setSlowRequest(false);
       setLoading(false);
     }
   }
@@ -184,10 +280,18 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
     loadExample(EXAMPLES[Math.floor(Math.random() * EXAMPLES.length)]);
   }
 
-  const canAnalyze = !!problemText.trim() && !loading;
+  const canAnalyze = !!problemText.trim() && !loading && online && retrySecs === 0;
 
   return (
     <div className="min-h-screen flex flex-col dot-grid grain" style={{ background: "var(--ink)" }}>
+      {!online && (
+        <div
+          className="flex-shrink-0 text-center font-mono text-xs py-2 px-4 border-b border-line"
+          style={{ background: "var(--bad)", color: "var(--ink)" }}
+        >
+          you're offline — analyze is disabled until you reconnect
+        </div>
+      )}
 
       {/* ── Header ─────────────────────────────────────────── */}
       <header className="flex items-center justify-between px-4 sm:px-6 py-3 flex-shrink-0 border-b border-line">
@@ -197,6 +301,22 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
           </span>
         </div>
         <div className="flex items-center gap-2">
+          <span
+            className="flex items-center gap-1.5 font-mono text-[11px] border px-2 py-0.5 rounded-lg"
+            style={{
+              borderColor: "var(--line)",
+              color: apiOnline === null ? "var(--dim)" : apiOnline ? "var(--ok)" : "var(--bad)",
+            }}
+            title="API server status"
+          >
+            <span
+              className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+              style={{
+                background: apiOnline === null ? "var(--dim)" : apiOnline ? "var(--ok)" : "var(--bad)",
+              }}
+            />
+            {apiOnline === null ? "API …" : apiOnline ? "API online" : "API offline"}
+          </span>
           {stats.streak > 0 && (
             <span
               className="flex items-center gap-1 font-mono text-xs border px-2 py-0.5 rounded-lg"
@@ -387,7 +507,7 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
                   {loading ? (
                     <>
                       <Loader2 size={12} className="animate-spin" />
-                      {ANALYZE_STAGES[stage]}
+                      {slowRequest ? "waking up server…" : ANALYZE_STAGES[stage]}
                       <span className="flex gap-1 ml-0.5" aria-hidden="true">
                         {ANALYZE_STAGES.map((_, k) => (
                           <span
@@ -398,6 +518,10 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
                         ))}
                       </span>
                     </>
+                  ) : retrySecs > 0 ? (
+                    <>RETRY IN {retrySecs}s</>
+                  ) : !online ? (
+                    <>OFFLINE</>
                   ) : (
                     <>ANALYZE <ArrowRight size={12} /></>
                   )}
