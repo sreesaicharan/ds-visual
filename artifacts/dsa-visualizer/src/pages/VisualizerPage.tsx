@@ -6,7 +6,7 @@ import {
   ChevronDown, ChevronRight, Columns2,
   Download, StickyNote, X, Keyboard,
   PanelRight, PanelRightClose, Code2, Layers,
-  MessageSquare, Loader2, Eye, ListOrdered, Zap, Film, Timer,
+  MessageSquare, Loader2, Eye, ListOrdered, Zap, Film, Timer, FileCode2,
 } from "lucide-react";
 import html2canvas from "html2canvas";
 import { AnalysisError, type AnalysisResult, type StepState } from "@/lib/ai/types";
@@ -31,6 +31,7 @@ import { CompareDialog } from "../components/CompareDialog";
 import { CallStackPanel } from "@/components/CallStackPanel";
 import { ResizeDivider, usePersistedSize } from "@/components/ResizeDivider";
 import { analyzeAlt } from "../lib/ai/client";
+import { downloadResultHtml } from "../lib/htmlVisual";
 import { toast } from "sonner";
 import { parseBigO, SEVERITY_COLORS } from "../lib/bigO";
 import { useSplitPlayback } from "../hooks/useSplitPlayback";
@@ -1283,6 +1284,22 @@ export function VisualizerPage({
             >
               <Film size={11} style={{ color: "var(--acid)" }} />
               <span className="hidden sm:inline">export GIF</span>
+            </button>
+
+            {/* Export standalone HTML visualization (replays this exact run) */}
+            <button
+              onClick={() =>
+                downloadResultHtml(result, {
+                  title: problemText?.split("\n")[0]?.trim() || result.pattern,
+                })
+              }
+              aria-label="Download HTML visualization"
+              className="flex items-center gap-1.5 font-mono text-xs border border-line px-2.5 py-1.5 rounded-lg transition-colors hover:bg-elevated hover:border-line-strong"
+              style={{ color: "var(--fg)" }}
+              title="Download a standalone HTML animation of this exact dry-run"
+            >
+              <FileCode2 size={11} style={{ color: "var(--acid)" }} />
+              <span className="hidden sm:inline">export HTML</span>
             </button>
           </>
         }
