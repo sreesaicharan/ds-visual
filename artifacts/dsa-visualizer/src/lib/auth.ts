@@ -153,6 +153,53 @@ export async function changePassword(currentPassword: string, newPassword: strin
   }
 }
 
+/**
+ * Whether the API has accounts configured (DATABASE_URL + JWT_SECRET).
+ * Guests-only deployments (no DB) answer 503 on /api/auth/providers; the
+ * header hides the Sign in button instead of offering a dead-end modal.
+ * Definitive HTTP answers are cached for the session; network failures
+ * (e.g. a sleeping free-tier API) are not cached so a later mount retries.
+ */
+let configuredCache: boolean | null = null;
+let configuredPromise: Promise<boolean> | null = null;
+
+export function fetchAuthConfigured(): Promise<boolean> {
+  if (configuredCache !== null) return Promise.resolve(configuredCache);
+  if (!configuredPromise) {
+    configuredPromise = (async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/auth/providers`);
+        configuredCache = res.ok;
+        return configuredCache;
+      } catch {
+        return false;
+      } finally {
+        configuredPromise = null;
+      }
+    })();
+  }
+  return configuredPromise;
+}
+
+/** null while unknown, then true (accounts on) / false (guests-only). */
+export function useAuthConfigured(): boolean | null {
+  const [configured, setConfigured] = useState<boolean | null>(configuredCache);
+  useEffect(() => {
+    if (configuredCache !== null) {
+      setConfigured(configuredCache);
+      return;
+    }
+    let alive = true;
+    void fetchAuthConfigured().then((v) => {
+      if (alive) setConfigured(v);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return configured;
+}
+
 /** Current user + refetch, kept fresh across components via AUTH_EVENT. */
 export function useAuth() {
   const [user, setUser] = useState<AuthUser | null>(null);

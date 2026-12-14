@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { Command, Flame, FlaskConical, GraduationCap, LogIn, RefreshCw, ScanSearch, SquareTerminal, Sun, Moon, Monitor } from "lucide-react";
 import { toast } from "sonner";
 import { API_BASE_URL } from "../../lib/ai/client";
-import { logout, useAuth } from "../../lib/auth";
+import { logout, useAuth, useAuthConfigured } from "../../lib/auth";
 import { pushIfDirty, pushState } from "../../lib/sync";
 import { AuthModal } from "../AuthModal";
 import { getStoredTheme, storeTheme, applyTheme } from "../../lib/theme";
@@ -67,6 +67,7 @@ export function AppHeader({ streak, title, right }: Props) {
   const [wakingElapsed, setWakingElapsed] = useState(false);
   const [themeChoice, setThemeChoice] = useState(getStoredTheme);
   const { user, loading: authLoading } = useAuth();
+  const authConfigured = useAuthConfigured();
   const [showAuth, setShowAuth] = useState(false);
 
   // Auto-sync: push dirty local state every 20s (and on tab re-focus).
@@ -215,6 +216,7 @@ export function AppHeader({ streak, title, right }: Props) {
         )}
 
         {!authLoading &&
+          authConfigured &&
           (user ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
