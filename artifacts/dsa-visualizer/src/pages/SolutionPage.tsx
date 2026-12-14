@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { AppHeader } from "../components/layout/AppHeader";
 import { StriverStatusRadio } from "../components/StriverStatusRadio";
+import { PlatformLinks } from "../components/PlatformLinks";
+import { STRIVER_LINKS } from "../data/striverLinks";
 import { useHistory } from "../hooks/useHistory";
 import { computeStats } from "../hooks/useStats";
 import { useStriverProgress } from "../lib/striverProgress";
@@ -201,6 +203,7 @@ export function SolutionPage({ onLoadExample }: Props) {
             >
               <ExternalLink size={12} /> Official sheet (TUF)
             </a>
+            <PlatformLinks links={STRIVER_LINKS[question.id]} variant="full" />
           </div>
 
           {javaCode ? (

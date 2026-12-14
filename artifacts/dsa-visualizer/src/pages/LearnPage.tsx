@@ -3,6 +3,8 @@ import { Link } from "wouter";
 import { ChevronDown, ChevronRight, GraduationCap, Search } from "lucide-react";
 import { AppHeader } from "../components/layout/AppHeader";
 import { StriverStatusRadio, type StatusChoice } from "../components/StriverStatusRadio";
+import { PlatformLinks } from "../components/PlatformLinks";
+import { STRIVER_LINKS } from "../data/striverLinks";
 import { useHistory } from "../hooks/useHistory";
 import { computeStats } from "../hooks/useStats";
 import { countProgress, useStriverProgress } from "../lib/striverProgress";
@@ -234,6 +236,7 @@ export function LearnPage() {
                                     </span>
                                     <ChevronRight size={13} className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" style={{ color: "var(--dim)" }} />
                                   </Link>
+                                  <PlatformLinks links={STRIVER_LINKS[question.id]} />
                                   {question.difficulty && (
                                     <span className="hidden sm:inline-flex items-center gap-1.5 font-mono text-[10px] flex-shrink-0" style={{ color: "var(--dim)" }}>
                                       <span className="w-1.5 h-1.5 rounded-full" style={{ background: DIFF_COLOR[question.difficulty] }} />
