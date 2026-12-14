@@ -10,6 +10,7 @@ import {
 } from "recharts";
 import { FlaskConical, Loader2, Play } from "lucide-react";
 import { AppHeader } from "../components/layout/AppHeader";
+import { CodeEditor } from "../components/compiler/CodeEditor";
 import { useHistory } from "../hooks/useHistory";
 import { computeStats } from "../hooks/useStats";
 import {
@@ -227,16 +228,12 @@ export function LabPage() {
               </button>
             </div>
 
-            <div className="border rounded-lg px-3 py-2" style={{ borderColor: "var(--line)", background: "var(--ink)" }}>
-              <textarea
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                rows={12}
-                spellCheck={false}
-                className="w-full bg-transparent font-mono text-xs leading-relaxed outline-none resize-y placeholder:text-dim"
-                style={{ color: "var(--fg)", caretColor: "var(--acid)" }}
-                aria-label={`${lang} code to benchmark`}
-              />
+            <div
+              className="border rounded-lg overflow-hidden"
+              style={{ borderColor: "var(--line)", background: "var(--ink)", height: 268 }}
+              aria-label={`${lang} code to benchmark`}
+            >
+              <CodeEditor value={code} onChange={setCode} language={lang} tabSize={4} />
             </div>
             <p className="font-mono text-[11px]" style={{ color: "var(--dim)" }}>
               sizes: {sample.sizes.join(", ")} · expected growth:{" "}

@@ -307,7 +307,7 @@ function renderGraph(frame) {
     var cls = 'gnode ' + (on ? 'on ' + tier : '');
     return '<div class="' + cls + '" style="left:' + n.x + '%;top:' + n.y + '%"><span class="gdot"></span></div>';
   }).join('');
-  stage.innerHTML = '<svg class="edges" viewBox="0 0 100 100" preserveAspectRatio="none">' + svgEdges(GNODES, GEDGES, lit, '#b6ff3b') + '</svg>' + nodesHtml;
+  stage.innerHTML = '<svg class="edges" viewBox="0 0 100 100" preserveAspectRatio="none">' + svgEdges(GNODES, GEDGES, lit, '#f0416a') + '</svg>' + nodesHtml;
 }
 function renderTree(frame) {
   var lit = frame.lit || [];
@@ -369,7 +369,7 @@ render();
 `;
 
 const STANDALONE_CSS = `
-:root{--ink:#0a0a0b;--surface:#131315;--line:#26262a;--fg:#fafaf7;--dim:#8a8a93;--acid:#b6ff3b;--acid-text:#0a0a0b;--signal:#fbbf24;--brute:#60a5fa}
+:root{--ink:#0a0a0b;--surface:#131315;--line:#26262a;--fg:#fafaf7;--dim:#8a8a93;--acid:#f0416a;--acid-text:#0a0a0b;--signal:#fbbf24;--brute:#60a5fa}
 *{box-sizing:border-box}
 body{margin:0;background:var(--ink);color:var(--fg);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .wrap{max-width:760px;margin:0 auto;padding:32px 20px 48px}
@@ -406,7 +406,7 @@ h1{font-size:28px;margin:8px 0 6px;letter-spacing:-.02em}
 .gnode.on.tier2 .gdot{background:var(--signal)}
 .stackcol{display:flex;flex-direction:column-reverse;gap:8px;align-items:center;justify-content:flex-end;height:100%}
 .stackbox{width:150px;height:40px;border:1.5px solid #333338;background:#1b1b1f;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;color:var(--dim)}
-.stack-top{border-color:var(--acid);background:rgba(182,255,59,.14);color:var(--acid);transform:scale(1.05)}
+.stack-top{border-color:var(--acid);background:rgba(240,65,106,.14);color:var(--acid);transform:scale(1.05)}
 .empty-note{color:var(--dim);font-size:12px}
 .words{display:flex;flex-direction:column;gap:10px;align-items:center}
 .word{display:flex;gap:6px;padding:8px 12px;border-radius:10px;border:1px solid transparent}

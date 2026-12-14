@@ -13,15 +13,33 @@ import { python } from "@codemirror/lang-python";
 import { java } from "@codemirror/lang-java";
 import "./CodeEditor.css";
 
-// Design-token syntax theme: keyword=acid, number=signal, string=ok,
-// function/class=mark, comment=dim.
+// IDE-style syntax palette (VS Code / PyCharm inspired, theme tokens only):
+// keywords pink-acid bold, strings green, numbers/bools amber, functions
+// blue, classes amber-bold, types amber, decorators pink, comments dim.
 const pythonHighlight = HighlightStyle.define([
-  { tag: tags.keyword, color: "var(--acid)" },
-  { tag: tags.number, color: "var(--signal)" },
+  { tag: tags.keyword, color: "var(--acid)", fontWeight: "700" },
+  { tag: tags.controlKeyword, color: "var(--acid)", fontWeight: "700" },
+  { tag: tags.operatorKeyword, color: "var(--acid)" },
+  { tag: tags.modifier, color: "var(--acid)", fontWeight: "700" },
   { tag: tags.string, color: "var(--ok)" },
-  { tag: tags.function(tags.name), color: "var(--mark)" },
-  { tag: tags.className, color: "var(--mark)" },
-  { tag: tags.typeName, color: "var(--mark)" },
+  { tag: tags.special(tags.string), color: "var(--ok)" },
+  { tag: tags.regexp, color: "var(--ok)" },
+  { tag: tags.number, color: "var(--signal)" },
+  { tag: tags.bool, color: "var(--signal)", fontWeight: "700" },
+  { tag: tags.null, color: "var(--signal)" },
+  { tag: tags.function(tags.variableName), color: "var(--brute)" },
+  { tag: tags.function(tags.name), color: "var(--brute)", fontWeight: "700" },
+  { tag: tags.className, color: "var(--signal)", fontWeight: "700" },
+  { tag: tags.typeName, color: "var(--signal)" },
+  { tag: tags.annotation, color: "var(--acid)" },
+  { tag: tags.propertyName, color: "var(--fg)" },
+  { tag: tags.variableName, color: "var(--fg)" },
+  { tag: tags.local(tags.variableName), color: "var(--fg)" },
+  { tag: tags.punctuation, color: "var(--dim)" },
+  { tag: tags.operator, color: "var(--dim)" },
+  { tag: tags.heading, color: "var(--acid)", fontWeight: "700" },
+  { tag: tags.link, color: "var(--brute)" },
+  { tag: tags.meta, color: "var(--brute)" },
   { tag: tags.comment, color: "var(--dim)", fontStyle: "italic" },
 ]);
 

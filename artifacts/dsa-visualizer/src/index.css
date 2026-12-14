@@ -55,8 +55,8 @@
   --foreground: 0 0% 93%;
   --border: 0 0% 100% / 0.09;
   --input: 0 0% 10%;
-  --ring: 182 100% 55%;
-  --primary: 182 100% 55%;
+  --ring: 346 85% 60%;
+  --primary: 346 85% 60%;
   --primary-foreground: 0 0% 4%;
   --secondary: 0 0% 6%;
   --secondary-foreground: 0 0% 80%;
@@ -64,7 +64,7 @@
   --muted-foreground: 0 0% 54%;
   --accent: 0 0% 8%;
   --accent-foreground: 0 0% 90%;
-  --destructive: 0 72% 51%;
+  --destructive: 18 95% 60%;
   --destructive-foreground: 0 0% 100%;
   --card: 0 0% 4%;
   --card-foreground: 0 0% 90%;
@@ -75,7 +75,8 @@
   --radius: 0.125rem;
 
   /* Semantic hex aliases for inline styles.
-     --acid stays #B6FF3B in both themes; dark text is used on top of it. */
+     --acid is brand pink #f0416a on black (5.3:1 both ways); dark text
+     sits on top of it. Light theme uses a deeper pink (see below). */
   --ink: #0a0a0b;
   --surface: #111114;
   --elevated: #17171b;
@@ -83,11 +84,11 @@
   --line-strong: rgba(255, 255, 255, 0.16);
   --fg: #ededef;
   --dim: #8a8a93;
-  --acid: #b6ff3b;
+  --acid: #f0416a;
   --acid-text: #0a0a0b;
   --signal: #fbbf24;
   --ok: #34d399;
-  --bad: #f87171;
+  --bad: #ff7847;
   --mark: #a78bfa;
   --brute: #60a5fa;
 
@@ -96,7 +97,7 @@
   --role-ink: #0a0a0b;
   --role-current: #fbbf24;
   --role-visited: #34d399;
-  --role-error: #f87171;
+  --role-error: #ff7847;
   --role-bookmark: #a78bfa;
   /* Modal / drawer scrim. */
   --scrim: rgba(0, 0, 0, 0.65);
@@ -108,8 +109,8 @@
   --foreground: 240 5% 10%;
   --border: 0 0% 0% / 0.1;
   --input: 240 5% 96%;
-  --ring: 182 100% 45%;
-  --primary: 182 100% 45%;
+  --ring: 344 78% 48%;
+  --primary: 344 78% 48%;
   --primary-foreground: 0 0% 100%;
   --secondary: 240 5% 96%;
   --secondary-foreground: 240 5% 10%;
@@ -117,7 +118,7 @@
   --muted-foreground: 240 5% 45%;
   --accent: 240 5% 96%;
   --accent-foreground: 240 5% 10%;
-  --destructive: 0 72% 51%;
+  --destructive: 18 86% 38%;
   --destructive-foreground: 0 0% 100%;
   --card: 0 0% 100%;
   --card-foreground: 240 5% 10%;
@@ -131,18 +132,20 @@
   --line-strong: rgba(0, 0, 0, 0.16);
   --fg: #111114;
   --dim: #5b5b63;
-  --acid: #b6ff3b;
-  --acid-text: #3f6212;
-  --signal: #b45309;
+  /* Deeper pink than the dark theme so text on light backgrounds passes
+     4.5:1 (#d81b4c on #fafaf7 = 4.8:1; white on it = 5.0:1). */
+  --acid: #d81b4c;
+  --acid-text: #ffffff;
+  --signal: #a16207;
   --ok: #047857;
-  --bad: #b91c1c;
+  --bad: #c2410c;
   --mark: #6d28d9;
   --brute: #1d4ed8;
 
   --role-ink: #fafaf7;
-  --role-current: #b45309;
+  --role-current: #a16207;
   --role-visited: #047857;
-  --role-error: #b91c1c;
+  --role-error: #c2410c;
   --role-bookmark: #6d28d9;
   --scrim: rgba(0, 0, 0, 0.55);
 }

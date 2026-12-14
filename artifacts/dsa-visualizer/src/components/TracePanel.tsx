@@ -4,6 +4,7 @@ import type { AnalysisResult } from "../lib/ai/types";
 import { runTrace } from "../lib/traceEngine";
 import { traceResultToAnalysis } from "../lib/traceResult";
 import type { TraceLanguage } from "../lib/traceTypes";
+import { CodeEditor } from "./compiler/CodeEditor";
 
 const SAMPLES: Record<TraceLanguage, { code: string; args: string; fn: string }> = {
   python: {
@@ -142,17 +143,8 @@ export function TracePanel({ onTraced }: Props) {
         </span>
       </div>
 
-      <div className={boxCls} style={boxStyle}>
-        <textarea
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          rows={11}
-          spellCheck={false}
-          disabled={running}
-          aria-label={`${lang} code to trace`}
-          className={`${inputCls} leading-relaxed`}
-          style={{ color: "var(--fg)", caretColor: "var(--acid)" }}
-        />
+      <div className="border rounded-lg overflow-hidden" style={{ ...boxStyle, padding: 0, height: 236 }}>
+        <CodeEditor value={code} onChange={setCode} language={lang} tabSize={4} />
       </div>
 
       <div className="grid sm:grid-cols-2 gap-3">
