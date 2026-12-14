@@ -300,7 +300,7 @@
   }
 
   .compiler-output-pane {
-    width: auto;
+    width: auto !important;
     flex: 1;
     min-height: 280px;
   }

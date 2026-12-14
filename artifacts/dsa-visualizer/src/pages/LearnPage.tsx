@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
-import { ChevronDown, ChevronRight, GraduationCap, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, GraduationCap, Search } from "lucide-react";
 import { AppHeader } from "../components/layout/AppHeader";
 import { StriverStatusRadio, type StatusChoice } from "../components/StriverStatusRadio";
 import { PlatformLinks } from "../components/PlatformLinks";
 import { STRIVER_LINKS } from "../data/striverLinks";
+import { downloadQuestionHtml } from "../lib/htmlVisual";
 import { useHistory } from "../hooks/useHistory";
 import { computeStats } from "../hooks/useStats";
 import { countProgress, useStriverProgress } from "../lib/striverProgress";
@@ -237,6 +238,21 @@ export function LearnPage() {
                                     <ChevronRight size={13} className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" style={{ color: "var(--dim)" }} />
                                   </Link>
                                   <PlatformLinks links={STRIVER_LINKS[question.id]} />
+                                  {ref && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        downloadQuestionHtml(ref);
+                                      }}
+                                      title="Download standalone HTML visualization"
+                                      aria-label={`Download HTML visualization for ${question.title}`}
+                                      className="flex-shrink-0 p-1.5 border rounded-lg transition-colors hover:border-line-strong"
+                                      style={{ borderColor: "var(--line)", color: "var(--dim)", background: "var(--surface)" }}
+                                    >
+                                      <Download size={12} />
+                                    </button>
+                                  )}
                                   {question.difficulty && (
                                     <span className="hidden sm:inline-flex items-center gap-1.5 font-mono text-[10px] flex-shrink-0" style={{ color: "var(--dim)" }}>
                                       <span className="w-1.5 h-1.5 rounded-full" style={{ background: DIFF_COLOR[question.difficulty] }} />

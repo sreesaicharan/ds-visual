@@ -4,6 +4,7 @@ import { AppHeader } from "../components/layout/AppHeader";
 import { CodeEditor } from "../components/compiler/CodeEditor";
 import { OutputPanel } from "../components/compiler/OutputPanel";
 import { usePython, type OutputChunk, type PythonStatus } from "../lib/compiler/usePython";
+import { ResizeDivider, usePersistedSize } from "../components/ResizeDivider";
 import "./CompilerPage.css";
 
 const STARTER_CODE = `# In-browser Python — runs entirely in your browser (Pyodide).
@@ -187,6 +188,7 @@ export function CompilerPage() {
   const [settings, setSettings] = useState(loadSettings);
   const [templateKey, setTemplateKey] = useState("");
   const [focusLine, setFocusLine] = useState<{ line: number; nonce: number } | null>(null);
+  const [outputW, setOutputW] = usePersistedSize("dsa-trace:compiler-output-width", 400, 260, 760);
   const [javaLines, setJavaLines] = useState<OutputChunk[]>([]);
   const [javaRunning, setJavaRunning] = useState(false);
   const [javaMs, setJavaMs] = useState<number | undefined>(undefined);
@@ -516,8 +518,15 @@ export function CompilerPage() {
           />
         </section>
 
+        <div className="hidden min-[900px]:flex flex-shrink-0">
+          <ResizeDivider
+            label="Resize output panel"
+            onDelta={(dx) => setOutputW(outputW - dx)}
+            onReset={() => setOutputW(400)}
+          />
+        </div>
         {lang === "python" && status === "error" ? (
-          <aside className="panel compiler-output-pane compiler-failure" role="alert">
+          <aside className="panel compiler-output-pane compiler-failure" style={{ width: outputW }} role="alert">
             <h2 className="compiler-failure-title">Couldn't load Python</h2>
             <p className="compiler-failure-text">
               The Pyodide runtime failed to load — it is fetched from the jsDelivr CDN, so check your
@@ -528,7 +537,7 @@ export function CompilerPage() {
             </button>
           </aside>
         ) : (
-          <aside className="panel compiler-output-pane" aria-label="Output">
+          <aside className="panel compiler-output-pane" style={{ width: outputW }} aria-label="Output">
             <OutputPanel
               lines={activeOutput}
               stdin={stdin}

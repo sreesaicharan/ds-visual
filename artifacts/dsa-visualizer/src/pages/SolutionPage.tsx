@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Check,
   Copy,
+  Download,
   ExternalLink,
   FileCode2,
   ScanSearch,
@@ -13,6 +14,7 @@ import { AppHeader } from "../components/layout/AppHeader";
 import { StriverStatusRadio } from "../components/StriverStatusRadio";
 import { PlatformLinks } from "../components/PlatformLinks";
 import { STRIVER_LINKS } from "../data/striverLinks";
+import { downloadQuestionHtml } from "../lib/htmlVisual";
 import { useHistory } from "../hooks/useHistory";
 import { computeStats } from "../hooks/useStats";
 import { useStriverProgress } from "../lib/striverProgress";
@@ -204,6 +206,16 @@ export function SolutionPage({ onLoadExample }: Props) {
               <ExternalLink size={12} /> Official sheet (TUF)
             </a>
             <PlatformLinks links={STRIVER_LINKS[question.id]} variant="full" />
+            <button
+              type="button"
+              onClick={() => downloadQuestionHtml(question)}
+              className="flex items-center gap-2 font-mono text-xs px-4 py-2 border rounded-lg font-bold transition-all hover:brightness-110"
+              style={{ borderColor: "var(--acid)", color: "var(--acid)", background: "color-mix(in srgb, var(--acid) 10%, transparent)" }}
+              aria-label="Download standalone HTML visualization for this problem"
+              title="Downloads a self-contained HTML file visualizing this problem's data structure"
+            >
+              <Download size={13} /> HTML VISUAL ↓
+            </button>
           </div>
 
           {javaCode ? (

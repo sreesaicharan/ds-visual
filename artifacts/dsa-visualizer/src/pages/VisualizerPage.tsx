@@ -29,6 +29,7 @@ import { MetadataPanel } from "@/components/MetadataPanel";
 import { StepChat } from "@/components/StepChat";
 import { CompareDialog } from "../components/CompareDialog";
 import { CallStackPanel } from "@/components/CallStackPanel";
+import { ResizeDivider, usePersistedSize } from "@/components/ResizeDivider";
 import { analyzeAlt } from "../lib/ai/client";
 import { toast } from "sonner";
 import { parseBigO, SEVERITY_COLORS } from "../lib/bigO";
@@ -202,6 +203,10 @@ export function VisualizerPage({
   });
   const [showSidebar, setShowSidebar] = useState(false);
   const [showKeys, setShowKeys] = useState(false);
+  // Resizable pane widths (desktop layout + split view, persisted).
+  const [codePaneW, setCodePaneW] = usePersistedSize("dsa-trace:viz-code-width", 340, 240, 560);
+  const [sidePaneW, setSidePaneW] = usePersistedSize("dsa-trace:viz-side-width", 304, 240, 560);
+  const [splitPct, setSplitPct] = usePersistedSize("dsa-trace:viz-split-pct", 50, 20, 80);
   const [exporting, setExporting] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   // Snapshot of playback state taken when export starts, restored when it ends.
@@ -1330,35 +1335,47 @@ export function VisualizerPage({
             </span>
           </div>
 
-          <div ref={stepAreaRef} className="flex-1 flex gap-3 p-3 min-h-0">
-            <SplitPanel
-              approach="brute"
-              approachResult={approaches.brute ?? result}
-              stepIndex={split.bruteStep}
-              focused={split.focused === "brute"}
-              onFocus={() => split.setFocused("brute")}
-              doneEarly={
-                split.mode === "sync" &&
-                split.progress < 1 &&
-                split.bruteStep >= (approaches.brute?.dryRun.length ?? 1) - 1
-              }
+          <div ref={stepAreaRef} className="flex-1 flex p-3 min-h-0">
+            <div
+              className="flex min-w-0"
+              style={{ flex: `0 0 calc(${splitPct}% - 6px)`, paddingRight: 6 }}
             >
-              {split.focused === "brute" && renderReExplain("brute")}
-            </SplitPanel>
-            <SplitPanel
-              approach="optimal"
-              approachResult={approaches.optimal ?? result}
-              stepIndex={split.optimalStep}
-              focused={split.focused === "optimal"}
-              onFocus={() => split.setFocused("optimal")}
-              doneEarly={
-                split.mode === "sync" &&
-                split.progress < 1 &&
-                split.optimalStep >= (approaches.optimal?.dryRun.length ?? 1) - 1
-              }
-            >
-              {split.focused === "optimal" && renderReExplain("optimal")}
-            </SplitPanel>
+              <SplitPanel
+                approach="brute"
+                approachResult={approaches.brute ?? result}
+                stepIndex={split.bruteStep}
+                focused={split.focused === "brute"}
+                onFocus={() => split.setFocused("brute")}
+                doneEarly={
+                  split.mode === "sync" &&
+                  split.progress < 1 &&
+                  split.bruteStep >= (approaches.brute?.dryRun.length ?? 1) - 1
+                }
+              >
+                {split.focused === "brute" && renderReExplain("brute")}
+              </SplitPanel>
+            </div>
+            <ResizeDivider
+              label="Resize split panels"
+              onDelta={(dx) => setSplitPct(splitPct + dx / 10)}
+              onReset={() => setSplitPct(50)}
+            />
+            <div className="flex flex-1 min-w-0" style={{ paddingLeft: 6 }}>
+              <SplitPanel
+                approach="optimal"
+                approachResult={approaches.optimal ?? result}
+                stepIndex={split.optimalStep}
+                focused={split.focused === "optimal"}
+                onFocus={() => split.setFocused("optimal")}
+                doneEarly={
+                  split.mode === "sync" &&
+                  split.progress < 1 &&
+                  split.optimalStep >= (approaches.optimal?.dryRun.length ?? 1) - 1
+                }
+              >
+                {split.focused === "optimal" && renderReExplain("optimal")}
+              </SplitPanel>
+            </div>
           </div>
 
           {/* Lower area: Code/Vars per approach + focused Notes/Chat */}
@@ -1476,10 +1493,13 @@ export function VisualizerPage({
           </div>
         </div>
       ) : isWide ? (
-        /* Desktop: three columns */
+        /* Desktop: three columns (code | canvas | side, panes resizable) */
         <div className="flex-1 flex overflow-hidden min-h-0">
           {/* Left: code */}
-          <aside className="w-80 xl:w-[360px] flex-shrink-0 border-r border-line p-2 min-h-0 flex flex-col">
+          <aside
+            className="flex-shrink-0 p-2 min-h-0 flex flex-col"
+            style={{ width: codePaneW }}
+          >
             <CodePanel
               code={result.code}
               javaCode={result.javaCode}
@@ -1488,6 +1508,11 @@ export function VisualizerPage({
               highlightEnd={step.codeLineEnd}
             />
           </aside>
+          <ResizeDivider
+            label="Resize code panel"
+            onDelta={(dx) => setCodePaneW(codePaneW + dx)}
+            onReset={() => setCodePaneW(340)}
+          />
 
           {/* Center: canvas hero + caption */}
           <section className="flex-1 min-w-0 flex flex-col min-h-0">
@@ -1496,9 +1521,17 @@ export function VisualizerPage({
               {CaptionCard}
             </div>
           </section>
+          <ResizeDivider
+            label="Resize side panel"
+            onDelta={(dx) => setSidePaneW(sidePaneW - dx)}
+            onReset={() => setSidePaneW(304)}
+          />
 
           {/* Right: Variables | Notes | Chat */}
-          <aside className="w-72 xl:w-[304px] flex-shrink-0 border-l border-line flex flex-col min-h-0">
+          <aside
+            className="flex-shrink-0 flex flex-col min-h-0"
+            style={{ width: sidePaneW }}
+          >
             {SidePanel}
           </aside>
         </div>
