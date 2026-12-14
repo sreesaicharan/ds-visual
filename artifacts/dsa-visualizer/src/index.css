@@ -105,47 +105,50 @@
 
 /* Light theme tokens ([data-theme="light"]). */
 [data-theme="light"] {
-  --background: 0 0% 100%;
+  --background: 44 80% 90%;
   --foreground: 240 5% 10%;
   --border: 0 0% 0% / 0.1;
-  --input: 240 5% 96%;
-  --ring: 344 78% 48%;
-  --primary: 344 78% 48%;
+  --input: 43 68% 87%;
+  --ring: 344 78% 43%;
+  --primary: 344 78% 43%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 240 5% 96%;
+  --secondary: 43 68% 87%;
   --secondary-foreground: 240 5% 10%;
-  --muted: 240 5% 96%;
-  --muted-foreground: 240 5% 45%;
-  --accent: 240 5% 96%;
+  --muted: 43 68% 87%;
+  --muted-foreground: 240 5% 38%;
+  --accent: 43 68% 87%;
   --accent-foreground: 240 5% 10%;
-  --destructive: 18 86% 38%;
+  --destructive: 18 89% 37%;
   --destructive-foreground: 0 0% 100%;
-  --card: 0 0% 100%;
+  --card: 46 88% 94%;
   --card-foreground: 240 5% 10%;
-  --popover: 0 0% 100%;
+  --popover: 46 88% 94%;
   --popover-foreground: 240 5% 10%;
 
-  --ink: #fafaf7;
-  --surface: #ffffff;
-  --elevated: #f3f3ef;
+  /* Cream paper-light surfaces instead of white: page #faefd2, cards a
+     lighter tint, raised/hover a deeper tint of the same hue. */
+  --ink: #faefd2;
+  --surface: #fdf6e0;
+  --elevated: #f4e7c6;
   --line: rgba(0, 0, 0, 0.1);
   --line-strong: rgba(0, 0, 0, 0.16);
   --fg: #111114;
   --dim: #5b5b63;
-  /* Deeper pink than the dark theme so text on light backgrounds passes
-     4.5:1 (#d81b4c on #fafaf7 = 4.8:1; white on it = 5.0:1). */
-  --acid: #d81b4c;
+  /* Deeper pink than the dark theme so text on cream backgrounds passes
+     4.5:1 (#c41845 on #faefd2 = 5.2:1; white on it = 5.9:1). Signal/ok/bad
+     likewise darkened a step so they pass on all three cream surfaces. */
+  --acid: #c41845;
   --acid-text: #ffffff;
-  --signal: #a16207;
-  --ok: #047857;
-  --bad: #c2410c;
+  --signal: #8f5608;
+  --ok: #046c50;
+  --bad: #b23d0a;
   --mark: #6d28d9;
   --brute: #1d4ed8;
 
   --role-ink: #fafaf7;
-  --role-current: #a16207;
-  --role-visited: #047857;
-  --role-error: #c2410c;
+  --role-current: #8f5608;
+  --role-visited: #046c50;
+  --role-error: #b23d0a;
   --role-bookmark: #6d28d9;
   --scrim: rgba(0, 0, 0, 0.55);
 }
