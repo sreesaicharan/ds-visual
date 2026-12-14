@@ -65,7 +65,7 @@ export function PlatformLinks({
             rel="noreferrer"
             title={`Open on ${link.label}`}
             aria-label={`Open on ${link.label}`}
-            className="inline-flex items-center justify-center px-1.5 py-0.5 rounded border font-mono text-[9px] font-bold leading-none transition-all hover:brightness-125"
+            className="inline-flex items-center justify-center px-2 py-0.5 rounded border font-mono text-[10px] font-bold leading-none transition-all hover:brightness-125"
             style={{
               borderColor: `color-mix(in srgb, ${meta.colorVar} 50%, transparent)`,
               color: meta.colorVar,

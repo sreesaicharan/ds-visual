@@ -44,7 +44,7 @@ export function StriverStatusRadio({
           <label
             key={opt.value}
             className={`relative cursor-pointer font-mono uppercase ${
-              size === "sm" ? "px-2 py-1 text-[9px]" : "px-3 py-1.5 text-[10px]"
+              size === "sm" ? "px-2 py-1 text-[10px]" : "px-3 py-1.5 text-[10px]"
             }`}
             style={{
               ...(checked ? checkedStyle : { color: "var(--dim)" }),

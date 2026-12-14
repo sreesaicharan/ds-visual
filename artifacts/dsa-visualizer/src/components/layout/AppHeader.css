@@ -17,6 +17,8 @@
   gap: 4px;
   min-width: 0;
   flex: 1 1 auto;
+  /* Clip instead of painting over the status cluster when space is tight. */
+  overflow: hidden;
 }
 
 .app-logo {
@@ -180,10 +182,14 @@
   flex-shrink: 0;
 }
 
-/* <1024px: API label + page title hidden (dot only, no wrap) */
+/* <1024px: API label + page title hidden (dot only, no wrap); nav becomes
+   icon-only and approach tabs use short labels so the visualizer toolbar
+   fits instead of overlapping the nav. */
 @media (max-width: 1023px) {
   .app-api-label,
-  .app-header-title {
+  .app-header-title,
+  .app-nav-label,
+  .approach-full {
     display: none;
   }
 }
@@ -216,7 +222,7 @@
   display: none;
 }
 
-@media (max-width: 639px) {
+@media (max-width: 1023px) {
   .approach-short {
     display: inline;
   }

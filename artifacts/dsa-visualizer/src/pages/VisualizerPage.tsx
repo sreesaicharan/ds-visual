@@ -566,7 +566,7 @@ export function VisualizerPage({
     const pending = pendingExplain.has(stepIdx);
     return (
       <div className="mt-1.5">
-        <span className="font-mono text-[9px] uppercase tracking-widest" style={{ color: "var(--dim)" }}>
+        <span className="font-mono text-[10px] uppercase tracking-widest" style={{ color: "var(--dim)" }}>
           {approach} · re-explain
         </span>
         <div className="flex items-center gap-1.5 mt-1">
@@ -719,9 +719,25 @@ export function VisualizerPage({
   /* ── Guard ──────────────────────────────────────────── */
   if (!result) {
     return (
-      <div className="min-h-screen flex items-center justify-center" style={{ background: "var(--ink)" }}>
-        <button onClick={() => setLocation("/")} className="font-mono text-xs transition-colors" style={{ color: "var(--dim)" }}>
-          ← back
+      <div
+        className="min-h-screen flex flex-col items-center justify-center gap-4 px-6 text-center"
+        style={{ background: "var(--ink)" }}
+      >
+        <p className="font-mono text-[11px] uppercase tracking-[0.3em]" style={{ color: "var(--acid)" }}>
+          No dry-run loaded
+        </p>
+        <p className="text-sm max-w-md leading-relaxed" style={{ color: "var(--dim)" }}>
+          You're on the visualizer, but no analysis is loaded in this session — opening or
+          refreshing this page directly loses the in-memory result.
+          Head back to analyze a problem, or reopen one from your recent sessions there.
+        </p>
+        <button
+          type="button"
+          onClick={() => setLocation("/")}
+          className="font-mono text-xs font-bold px-4 py-2 transition-all hover:brightness-110"
+          style={{ background: "var(--acid)", color: "var(--ink)", borderRadius: 10 }}
+        >
+          ← back to analyze
         </button>
       </div>
     );
@@ -735,7 +751,7 @@ export function VisualizerPage({
         className="min-h-screen flex flex-col items-center justify-center gap-4 px-6 text-center"
         style={{ background: "var(--ink)" }}
       >
-        <p className="font-mono text-[10px] uppercase tracking-[0.3em]" style={{ color: "var(--bad)" }}>
+        <p className="font-mono text-[11px] uppercase tracking-[0.3em]" style={{ color: "var(--bad)" }}>
           No steps to show
         </p>
         <p className="text-sm max-w-md leading-relaxed" style={{ color: "var(--dim)" }}>
@@ -1238,7 +1254,7 @@ export function VisualizerPage({
               title="Guess before reveal"
             >
               <Eye size={11} />
-              <span className="hidden sm:inline">RECALL</span>
+              <span className="hidden lg:inline">RECALL</span>
             </button>
 
             {/* Predict toggle (Phase 13 §4) — mutually exclusive with recall */}
@@ -1256,7 +1272,7 @@ export function VisualizerPage({
               title="Predict the next value before it happens"
             >
               <Zap size={11} />
-              <span className="hidden sm:inline">PREDICT</span>
+              <span className="hidden lg:inline">PREDICT</span>
             </button>
 
             {/* Exam toggle — 60s timed predict run */}
@@ -1274,7 +1290,7 @@ export function VisualizerPage({
               title="60-second timed predict exam"
             >
               <Timer size={11} />
-              <span className="hidden sm:inline">EXAM</span>
+              <span className="hidden lg:inline">EXAM</span>
             </button>
 
             {/* Voice narration toggle — reads steps aloud via speechSynthesis */}
@@ -1292,14 +1308,14 @@ export function VisualizerPage({
               title="Voice narration: read each step aloud"
             >
               {narrationOn ? <Volume2 size={11} /> : <VolumeX size={11} />}
-              <span className="hidden sm:inline">NARRATE</span>
+              <span className="hidden lg:inline">NARRATE</span>
             </button>
 
             {/* Keyboard */}
             <button
               onClick={() => setShowKeys((v) => !v)}
               aria-label="Keyboard shortcuts"
-              className="p-1.5 border border-line rounded-lg transition-all hidden sm:flex"
+              className="p-1.5 border border-line rounded-lg transition-all hidden lg:flex"
               style={{
                 background: showKeys ? "var(--acid)" : "transparent",
                 color: showKeys ? "var(--ink)" : "var(--dim)",
@@ -1335,7 +1351,7 @@ export function VisualizerPage({
               title="Export PNG"
             >
               <Download size={11} style={{ color: "var(--acid)" }} />
-              <span className="hidden sm:inline">{exporting ? "..." : "export PNG"}</span>
+              <span className="hidden lg:inline">{exporting ? "..." : "export PNG"}</span>
             </button>
 
             {/* Export GIF / WebM (Phase 13 §5) */}
@@ -1348,7 +1364,7 @@ export function VisualizerPage({
               title="Export GIF or WebM"
             >
               <Film size={11} style={{ color: "var(--acid)" }} />
-              <span className="hidden sm:inline">export GIF</span>
+              <span className="hidden lg:inline">export GIF</span>
             </button>
 
             {/* Export standalone HTML visualization (replays this exact run) */}
@@ -1364,7 +1380,7 @@ export function VisualizerPage({
               title="Download a standalone HTML animation of this exact dry-run"
             >
               <FileCode2 size={11} style={{ color: "var(--acid)" }} />
-              <span className="hidden sm:inline">export HTML</span>
+              <span className="hidden lg:inline">export HTML</span>
             </button>
           </>
         }
