@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, Play, Pause, RotateCcw, Star } from "lucide-react";
+import { tint } from "../lib/motion";
 
 const SPEEDS = [
   { label: "0.5×", ms: 2800 },
@@ -169,7 +170,7 @@ export function StepControls({
                     animate={{
                       width: isActive ? 8 : isBookmarked ? 6 : isPast ? 5 : 4,
                       height: isActive ? 8 : isBookmarked ? 6 : isPast ? 5 : 4,
-                      backgroundColor: isActive ? "#b6ff3b" : isBookmarked ? "#a78bfa" : isPast ? "#94949d" : "rgba(255,255,255,0.16)",
+                      backgroundColor: isActive ? tint("--acid", 1) : isBookmarked ? tint("--mark", 1) : isPast ? tint("--dim", 1) : tint("--fg", 0.16),
                     }}
                     transition={{ duration: 0.15 }}
                     style={{ borderRadius: 99 }}

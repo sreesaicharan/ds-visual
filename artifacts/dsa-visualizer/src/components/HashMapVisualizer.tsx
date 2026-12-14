@@ -1,10 +1,6 @@
 import { motion, AnimatePresence } from "framer-motion";
 import type { HashMapState } from "@/lib/ai/types";
-import {
-  SPRING, EASE_OUT, roleHex, INK,
-  FLASH_RING, FLASH_RING_OFF, FLASH_TRANSITION,
-  useChangeFlash,
-} from "@/lib/motion";
+import { SPRING, EASE_OUT, roleHex, ink, flashRing, flashRingOff, FLASH_TRANSITION, useChangeFlash, tint } from "@/lib/motion";
 
 interface Props {
   hashMapState: HashMapState;
@@ -22,7 +18,7 @@ export function HashMapVisualizer({ hashMapState }: Props) {
         <div className="font-mono text-xs mb-2 uppercase tracking-widest" style={{ color: "var(--dim)" }}>
           {name} <span style={{ color: "var(--dim)" }}>(empty)</span>
         </div>
-        <div className="border px-4 py-3 font-mono text-xs" style={{ borderColor: "rgba(255,255,255,0.1)", color: "var(--dim)", borderStyle: "dashed" }}>
+        <div className="border px-4 py-3 font-mono text-xs" style={{ borderColor: tint("--fg", 0.1), color: "var(--dim)", borderStyle: "dashed" }}>
           {"{ }"}
         </div>
       </div>
@@ -49,10 +45,10 @@ export function HashMapVisualizer({ hashMapState }: Props) {
                 animate={{
                   opacity: 1,
                   scale: isHighlighted ? 1.04 : 1,
-                  backgroundColor: isHighlighted ? roleHex.current : "rgba(255,255,255,0.03)",
-                  borderColor: isHighlighted ? roleHex.current : "rgba(255,255,255,0.1)",
-                  color: isHighlighted ? INK : "rgba(255,255,255,0.7)",
-                  boxShadow: isFlash ? FLASH_RING : FLASH_RING_OFF,
+                  backgroundColor: isHighlighted ? roleHex.current : tint("--fg", 0.03),
+                  borderColor: isHighlighted ? roleHex.current : tint("--fg", 0.1),
+                  color: isHighlighted ? ink() : tint("--fg", 0.7),
+                  boxShadow: isFlash ? flashRing() : flashRingOff(),
                 }}
                 exit={{ opacity: 0, scale: 0.96 }}
                 transition={{
@@ -68,7 +64,7 @@ export function HashMapVisualizer({ hashMapState }: Props) {
                 style={{ borderRadius: 1 }}
               >
                 <motion.div
-                  animate={{ color: isHighlighted ? "rgba(10,10,11,0.55)" : "#94949d" }}
+                  animate={{ color: isHighlighted ? tint("--role-ink", 0.55) : tint("--dim", 1) }}
                   transition={EASE_OUT}
                   style={{ fontSize: 9 }}
                 >
@@ -76,7 +72,7 @@ export function HashMapVisualizer({ hashMapState }: Props) {
                 </motion.div>
                 <div className="font-bold truncate">{String(entry.key)}</div>
                 <motion.div
-                  animate={{ color: isHighlighted ? "rgba(10,10,11,0.55)" : "#94949d" }}
+                  animate={{ color: isHighlighted ? tint("--role-ink", 0.55) : tint("--dim", 1) }}
                   transition={EASE_OUT}
                   style={{ fontSize: 9 }}
                 >

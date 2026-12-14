@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import type { Variable } from "@/lib/ai/types";
+import { tint } from "../lib/motion";
 
 interface Props {
   variables: Variable[];
@@ -51,8 +52,8 @@ export function VariablesPanel({ variables }: Props) {
               animate={{
                 opacity: 1,
                 scale: flash ? [1, 1.07, 1] : 1,
-                backgroundColor: flash ? "rgba(182,255,59,0.14)" : "#17171b",
-                borderColor: flash ? "#b6ff3b" : "rgba(255,255,255,0.08)",
+                backgroundColor: flash ? tint("--acid", 0.14) : tint("--elevated", 1),
+                borderColor: flash ? tint("--acid", 1) : tint("--fg", 0.08),
               }}
               exit={{ opacity: 0, scale: 0.92 }}
               transition={{ duration: 0.25, ease: "easeOut" }}

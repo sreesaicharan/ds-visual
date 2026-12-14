@@ -4,13 +4,12 @@ import * as schema from "./schema";
 
 const { Pool } = pg;
 
-if (!process.env.DATABASE_URL) {
-  throw new Error(
-    "DATABASE_URL must be set. Did you forget to provision a database?",
-  );
-}
-
-export const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+// Auth is parked: the db module must not throw at import time, otherwise the
+// api-server cannot boot with only GROQ_API_KEY. Queries fail later if
+// DATABASE_URL is missing.
+export const pool = new Pool({
+  connectionString: process.env["DATABASE_URL"],
+});
 export const db = drizzle(pool, { schema });
 
 export * from "./schema";

@@ -17,14 +17,14 @@ import { computeStats } from "@/hooks/useStats";
 import { HeroVisual } from "@/components/HeroVisual";
 import { AppHeader } from "@/components/layout/AppHeader";
 
-interface ExampleDef {
+export interface ExampleDef {
   name: string;
   tag: string;
   difficulty: "Easy" | "Medium" | "Hard";
   text: string;
 }
 
-const EXAMPLES: ExampleDef[] = [
+export const EXAMPLES: ExampleDef[] = [
   { name: "Two Sum", tag: "Array", difficulty: "Easy", text: "Two Sum\n\nGiven an array of integers nums and an integer target, return indices of the two numbers such that they add up to target.\n\nExample:\nInput: nums = [2,7,11,15], target = 9\nOutput: [0,1]" },
   { name: "Contains Duplicate", tag: "Array", difficulty: "Easy", text: "Contains Duplicate\n\nGiven an integer array nums, return true if any value appears at least twice, and false if every element is distinct.\n\nExample:\nInput: nums = [1,2,3,1]\nOutput: true" },
   { name: "Best Time to Buy & Sell", tag: "Array", difficulty: "Easy", text: "Best Time to Buy and Sell Stock\n\nYou are given an array prices where prices[i] is the price of a stock on day i. Return the maximum profit.\n\nExample:\nInput: nums = [7,1,5,3,6,4]\nOutput: 5" },

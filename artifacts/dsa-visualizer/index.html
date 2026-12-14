@@ -16,6 +16,24 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+      // Set data-theme before paint to avoid a flash.
+      (function () {
+        var resolved = "dark";
+        try {
+          var stored = localStorage.getItem("dsa-trace-theme");
+          if (stored === "light" || stored === "dark") {
+            resolved = stored;
+          } else if (stored !== "system") {
+            var prefersLight = window.matchMedia("(prefers-color-scheme: light)").matches;
+            resolved = prefersLight ? "light" : "dark";
+          }
+        } catch (e) {
+          /* ignore */
+        }
+        document.documentElement.setAttribute("data-theme", resolved);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

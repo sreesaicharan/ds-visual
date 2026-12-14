@@ -25,6 +25,24 @@ const pythonHighlight = HighlightStyle.define([
 ]);
 
 const tabSizeCompartment = new Compartment();
+const themeCompartment = new Compartment();
+
+/** CodeMirror theme spec. All colors come from the theme CSS variables, so
+ *  the editor follows data-theme changes automatically. */
+function codeMirrorEditorTheme() {
+  return EditorView.theme({
+    "&": { height: "100%", backgroundColor: "var(--ink)" },
+    ".cm-scroller": { fontFamily: "var(--app-font-mono)", lineHeight: "1.55" },
+    ".cm-content": { caretColor: "var(--acid)" },
+    ".cm-cursor": { borderLeftColor: "var(--acid)" },
+    ".cm-gutter": { color: "var(--dim)" },
+    ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--acid) 5%, transparent)" },
+    ".cm-activeLineGutter": { backgroundColor: "color-mix(in srgb, var(--acid) 8%, transparent)", color: "var(--fg)" },
+    ".cm-selectionBackground, .cm-selectionLayer .cm-selectionBackground": {
+      backgroundColor: "color-mix(in srgb, var(--acid) 18%, transparent) !important",
+    },
+  });
+}
 
 const setErrorLineEffect = StateEffect.define<number | null>();
 const errorLineMark = Decoration.line({ attributes: { class: "cm-error-line" } });
@@ -97,18 +115,7 @@ export function CodeEditor({ value, onChange, onRun, tabSize = 4, errorLine, foc
         EditorView.updateListener.of((update) => {
           if (update.docChanged) onChangeRef.current(update.state.doc.toString());
         }),
-        EditorView.theme({
-          "&": { height: "100%", backgroundColor: "var(--ink)" },
-          ".cm-scroller": { fontFamily: "var(--app-font-mono)", lineHeight: "1.55" },
-          ".cm-content": { caretColor: "var(--acid)" },
-          ".cm-cursor": { borderLeftColor: "var(--acid)" },
-          ".cm-gutter": { color: "var(--dim)" },
-          ".cm-activeLine": { backgroundColor: "rgba(182,255,59,0.05)" },
-          ".cm-activeLineGutter": { backgroundColor: "rgba(182,255,59,0.08)", color: "var(--fg)" },
-          ".cm-selectionBackground, .cm-selectionLayer .cm-selectionBackground": {
-            backgroundColor: "rgba(182,255,59,0.18) !important",
-          },
-        }),
+        themeCompartment.of(codeMirrorEditorTheme()),
       ],
     });
 
@@ -137,6 +144,25 @@ export function CodeEditor({ value, onChange, onRun, tabSize = 4, errorLine, foc
       effects: tabSizeCompartment.reconfigure(EditorState.tabSize.of(tabSize)),
     });
   }, [tabSize]);
+
+  // Theme changes: swap the CodeMirror theme via the compartment.
+  useEffect(() => {
+    const update = () => {
+      viewRef.current?.dispatch({
+        effects: themeCompartment.reconfigure(codeMirrorEditorTheme()),
+      });
+    };
+    window.addEventListener("dsa-trace-theme", update);
+    const observer = new MutationObserver(update);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+    return () => {
+      window.removeEventListener("dsa-trace-theme", update);
+      observer.disconnect();
+    };
+  }, []);
 
   // Error line: red gutter marker + scroll the line into view.
   useEffect(() => {

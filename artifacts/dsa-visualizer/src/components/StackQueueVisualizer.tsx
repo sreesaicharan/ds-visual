@@ -1,10 +1,6 @@
 import { motion, AnimatePresence } from "framer-motion";
 import type { StackState, QueueState } from "@/lib/ai/types";
-import {
-  SPRING, EASE_OUT, roleHex, INK,
-  FLASH_RING, FLASH_RING_OFF, FLASH_TRANSITION,
-  useChangeFlash,
-} from "@/lib/motion";
+import { SPRING, EASE_OUT, roleHex, ink, flashRing, flashRingOff, FLASH_TRANSITION, useChangeFlash, tint } from "@/lib/motion";
 
 export function StackVisualizer({ stackState }: { stackState: StackState }) {
   const { name, items, lastAction } = stackState;
@@ -20,14 +16,14 @@ export function StackVisualizer({ stackState }: { stackState: StackState }) {
           {name}
         </p>
         {lastAction && (
-          <span className="font-mono border px-1" style={{ borderColor: "rgba(255,255,255,0.25)", color: "var(--dim)", fontSize: 9 }}>
+          <span className="font-mono border px-1" style={{ borderColor: tint("--fg", 0.25), color: "var(--dim)", fontSize: 9 }}>
             {lastAction.toUpperCase()}
           </span>
         )}
       </div>
 
-      <div className="border inline-flex flex-col items-stretch" style={{ borderColor: "rgba(255,255,255,0.15)", minWidth: 90, background: "rgba(255,255,255,0.02)" }}>
-        <div className="font-mono text-center py-1 border-b" style={{ borderColor: "rgba(255,255,255,0.1)", color: "var(--dim)", fontSize: 9 }}>
+      <div className="border inline-flex flex-col items-stretch" style={{ borderColor: tint("--fg", 0.15), minWidth: 90, background: tint("--fg", 0.02) }}>
+        <div className="font-mono text-center py-1 border-b" style={{ borderColor: tint("--fg", 0.1), color: "var(--dim)", fontSize: 9 }}>
           TOP
         </div>
 
@@ -53,10 +49,10 @@ export function StackVisualizer({ stackState }: { stackState: StackState }) {
                   animate={{
                     opacity: 1,
                     y: 0,
-                    backgroundColor: isTop ? roleHex.current : "rgba(255,255,255,0)",
-                    color: isTop ? INK : "rgba(255,255,255,0.6)",
+                    backgroundColor: isTop ? roleHex.current : "transparent",
+                    color: isTop ? ink() : tint("--fg", 0.6),
                     fontWeight: isTop ? 700 : 400,
-                    boxShadow: isFlash ? FLASH_RING : FLASH_RING_OFF,
+                    boxShadow: isFlash ? flashRing() : flashRingOff(),
                   }}
                   exit={{ opacity: 0, y: -14 }}
                   transition={{
@@ -69,7 +65,7 @@ export function StackVisualizer({ stackState }: { stackState: StackState }) {
                     boxShadow: FLASH_TRANSITION,
                   }}
                   className="flex items-center justify-center font-mono text-sm border-b"
-                  style={{ padding: "7px 20px", borderColor: "rgba(255,255,255,0.08)" }}
+                  style={{ padding: "7px 20px", borderColor: tint("--fg", 0.08) }}
                 >
                   {String(item.value)}
                 </motion.div>
@@ -110,7 +106,7 @@ export function QueueVisualizer({ queueState }: { queueState: QueueState }) {
           {name}
         </p>
         {lastAction && (
-          <span className="font-mono border px-1" style={{ borderColor: "rgba(255,255,255,0.25)", color: "var(--dim)", fontSize: 9 }}>
+          <span className="font-mono border px-1" style={{ borderColor: tint("--fg", 0.25), color: "var(--dim)", fontSize: 9 }}>
             {lastAction.toUpperCase()}
           </span>
         )}
@@ -119,7 +115,7 @@ export function QueueVisualizer({ queueState }: { queueState: QueueState }) {
       <div className="flex items-center gap-0">
         <div className="font-mono" style={{ color: "var(--dim)", fontSize: 10, marginRight: 4 }}>OUT←</div>
 
-        <div className="border inline-flex flex-row" style={{ borderColor: "rgba(255,255,255,0.15)", background: "rgba(255,255,255,0.02)" }}>
+        <div className="border inline-flex flex-row" style={{ borderColor: tint("--fg", 0.15), background: tint("--fg", 0.02) }}>
           {items.length === 0 ? (
             <div className="px-8 py-2 font-mono text-xs" style={{ color: "var(--dim)" }}>
               (empty)
@@ -139,10 +135,10 @@ export function QueueVisualizer({ queueState }: { queueState: QueueState }) {
                     animate={{
                       opacity: 1,
                       x: 0,
-                      backgroundColor: isFront ? roleHex.current : "rgba(255,255,255,0)",
-                      color: isFront ? INK : "rgba(255,255,255,0.6)",
+                      backgroundColor: isFront ? roleHex.current : "transparent",
+                      color: isFront ? ink() : tint("--fg", 0.6),
                       fontWeight: isFront ? 700 : 400,
-                      boxShadow: isFlash ? FLASH_RING : FLASH_RING_OFF,
+                      boxShadow: isFlash ? flashRing() : flashRingOff(),
                     }}
                     exit={{ opacity: 0, x: -14 }}
                     transition={{
@@ -155,7 +151,7 @@ export function QueueVisualizer({ queueState }: { queueState: QueueState }) {
                       boxShadow: FLASH_TRANSITION,
                     }}
                     className="flex items-center justify-center font-mono text-sm border-r"
-                    style={{ width: 44, height: 40, borderColor: "rgba(255,255,255,0.1)" }}
+                    style={{ width: 44, height: 40, borderColor: tint("--fg", 0.1) }}
                   >
                     {String(item.value)}
                   </motion.div>

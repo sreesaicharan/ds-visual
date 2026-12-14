@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
+import { tint } from "../lib/motion";
 
 const VALUES = [7, 2, 11, 15, 9, 4];
 const TARGET = 9;
@@ -40,9 +41,9 @@ export function HeroVisual() {
               <motion.div
                 initial={false}
                 animate={{
-                  backgroundColor: on ? "#b6ff3b" : "rgba(255,255,255,0.04)",
-                  borderColor: on ? "#b6ff3b" : "rgba(255,255,255,0.1)",
-                  color: on ? "#0a0a0b" : "#8a8a93",
+                  backgroundColor: on ? tint("--acid", 1) : tint("--fg", 0.04),
+                  borderColor: on ? tint("--acid", 1) : tint("--fg", 0.1),
+                  color: on ? tint("--acid-text", 1) : tint("--dim", 1),
                   scale: on ? 1.06 : 1,
                 }}
                 transition={{ duration: dur }}

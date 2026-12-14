@@ -1,10 +1,6 @@
 import { motion, AnimatePresence } from "framer-motion";
 import type { MatrixState } from "@/lib/ai/types";
-import {
-  EASE_OUT, role, roleHex, INK,
-  FLASH_RING, FLASH_RING_OFF, FLASH_TRANSITION,
-  useChangeFlash,
-} from "@/lib/motion";
+import { EASE_OUT, role, roleHex, ink, flashRing, flashRingOff, FLASH_TRANSITION, useChangeFlash, tint } from "@/lib/motion";
 
 interface Props {
   matrixState: MatrixState;
@@ -39,7 +35,7 @@ export function MatrixVisualizer({ matrixState }: Props) {
       <p className="font-mono text-xs mb-2 uppercase tracking-widest" style={{ color: "var(--dim)" }}>
         {name}
       </p>
-      <div className="border p-3 overflow-x-auto" style={{ background: "rgba(255,255,255,0.02)", borderColor: "rgba(255,255,255,0.1)" }}>
+      <div className="border p-3 overflow-x-auto" style={{ background: tint("--fg", 0.02), borderColor: tint("--fg", 0.1) }}>
         {/* Column headers */}
         <div className="flex mb-1" style={{ gap: CELL_GAP, marginLeft: 24 }}>
           {Array.from({ length: numCols }).map((_, c) => (
@@ -66,18 +62,18 @@ export function MatrixVisualizer({ matrixState }: Props) {
                     key={c}
                     className="relative flex items-center justify-center font-mono text-xs"
                     animate={{
-                      backgroundColor: isHighlighted ? roleHex.current : isVisited ? "rgba(52,211,153,0.12)" : "rgba(255,255,255,0)",
+                      backgroundColor: isHighlighted ? roleHex.current : isVisited ? tint("--ok", 0.12) : "transparent",
                       borderColor: isHighlighted
                         ? roleHex.current
                         : isVisited
-                          ? "rgba(52,211,153,0.45)"
+                          ? tint("--ok", 0.45)
                           : ptrs
                             ? roleHex.pointer
-                            : "rgba(255,255,255,0.1)",
+                            : tint("--fg", 0.1),
                       borderWidth: ptrs ? 2 : 1,
-                      color: isHighlighted ? INK : isVisited ? roleHex.visited : "rgba(255,255,255,0.5)",
+                      color: isHighlighted ? ink() : isVisited ? roleHex.visited : tint("--fg", 0.5),
                       fontWeight: isHighlighted ? 700 : 400,
-                      boxShadow: isFlash ? FLASH_RING : FLASH_RING_OFF,
+                      boxShadow: isFlash ? flashRing() : flashRingOff(),
                     }}
                     transition={{
                       backgroundColor: EASE_OUT,

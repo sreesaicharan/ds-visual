@@ -1,8 +1,15 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { motion } from "framer-motion";
-import { Flame, ScanSearch, SquareTerminal } from "lucide-react";
+import { Command, Flame, ScanSearch, SquareTerminal, Sun, Moon, Monitor } from "lucide-react";
 import { API_BASE_URL } from "../../lib/ai/client";
+import { getStoredTheme, storeTheme, applyTheme } from "../../lib/theme";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "../../components/ui/dropdown-menu";
 import "./AppHeader.css";
 
 interface Props {
@@ -53,6 +60,19 @@ function NavLink({
 export function AppHeader({ streak, title, right }: Props) {
   const [location] = useLocation();
   const [apiOnline, setApiOnline] = useState<boolean | null>(null);
+  const [wakingElapsed, setWakingElapsed] = useState(false);
+  const [themeChoice, setThemeChoice] = useState(getStoredTheme);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setWakingElapsed(true), 4000);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  function chooseTheme(choice: "light" | "dark" | "system") {
+    storeTheme(choice);
+    applyTheme(choice);
+    setThemeChoice(choice);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -95,6 +115,44 @@ export function AppHeader({ streak, title, right }: Props) {
       <div className="app-header-spacer" />
 
       <div className="app-header-status">
+        <button
+          type="button"
+          className="palette-trigger"
+          aria-label="Open command palette (Ctrl or Cmd + K)"
+          onClick={() => window.dispatchEvent(new CustomEvent("dsa-trace:palette"))}
+        >
+          <Command size={13} aria-hidden="true" />
+          <span className="palette-trigger-hint">Ctrl K</span>
+        </button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="app-theme-toggle"
+              aria-label="Toggle theme"
+              aria-haspopup="menu"
+            >
+              {themeChoice === "light" ? (
+                <Sun size={14} aria-hidden="true" />
+              ) : themeChoice === "dark" ? (
+                <Moon size={14} aria-hidden="true" />
+              ) : (
+                <Monitor size={14} aria-hidden="true" />
+              )}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="app-theme-menu">
+            <DropdownMenuItem onClick={() => chooseTheme("light")} aria-label="Light theme">
+              Light
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => chooseTheme("dark")} aria-label="Dark theme">
+              Dark
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => chooseTheme("system")} aria-label="System theme">
+              System
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <span
           className="app-api"
           role="status"
@@ -112,7 +170,13 @@ export function AppHeader({ streak, title, right }: Props) {
             }`}
           />
           <span className="app-api-label">
-            {apiOnline === null ? "API waking" : apiOnline ? "API online" : "API offline"}
+            {apiOnline === null
+              ? wakingElapsed
+                ? "API waking up…"
+                : "API waking"
+              : apiOnline
+                ? "API online"
+                : "API offline"}
           </span>
         </span>
 

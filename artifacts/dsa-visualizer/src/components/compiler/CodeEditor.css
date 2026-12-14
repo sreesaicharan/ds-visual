@@ -33,6 +33,6 @@
 
 /* Python error line: red wash + bar at the gutter edge */
 .compiler-editor-host .cm-error-line {
-  background: rgba(248, 113, 113, 0.13);
+  background: color-mix(in srgb, var(--bad) 13%, transparent);
   box-shadow: inset 3px 0 0 var(--bad);
 }

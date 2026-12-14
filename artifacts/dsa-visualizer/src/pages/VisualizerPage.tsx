@@ -1,12 +1,12 @@
 import { useState, useEffect, useRef, useCallback, memo, lazy, Suspense, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useLocation } from "wouter";
-import { motion, AnimatePresence, LayoutGroup } from "framer-motion";
+import { motion, AnimatePresence, LayoutGroup, MotionConfig } from "framer-motion";
 import { EASE_OUT } from "@/lib/motion";
 import {
   ChevronDown, ChevronRight, Columns2,
   Download, StickyNote, X, Keyboard,
   PanelRight, PanelRightClose, Code2, Layers,
-  MessageSquare, Loader2, Eye, ListOrdered,
+  MessageSquare, Loader2, Eye, ListOrdered, Zap, Film,
 } from "lucide-react";
 import html2canvas from "html2canvas";
 import { AnalysisError, type AnalysisResult, type StepState } from "@/lib/ai/types";
@@ -18,6 +18,8 @@ import { LinkedListVisualizer } from "@/components/LinkedListVisualizer";
 import { TreeVisualizer } from "@/components/TreeVisualizer";
 import { GraphVisualizer } from "@/components/GraphVisualizer";
 import { MatrixVisualizer } from "@/components/MatrixVisualizer";
+import { PredictMode } from "@/components/PredictMode";
+import { ExportDialog } from "@/components/ExportDialog";
 import { StackVisualizer, QueueVisualizer } from "@/components/StackQueueVisualizer";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { CodePanel } from "@/components/CodePanel";
@@ -197,6 +199,9 @@ export function VisualizerPage({
   const [showSidebar, setShowSidebar] = useState(false);
   const [showKeys, setShowKeys] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  // Snapshot of playback state taken when export starts, restored when it ends.
+  const exportSnapshotRef = useRef<{ step: number; playing: boolean } | null>(null);
   const [mobileTab, setMobileTab] = useState<MobileTab>("visual");
   const [sideTab, setSideTab] = useState<SideTab>("vars");
   const [altExplanations, setAltExplanations] = useState<Record<number, string>>({});
@@ -208,6 +213,11 @@ export function VisualizerPage({
   const [revealedSteps, setRevealedSteps] = useState<Set<number>>(new Set());
   const [recallInput, setRecallInput] = useState("");
   const [savedPredictions, setSavedPredictions] = useState<Record<number, string>>({});
+
+  // ⚡ Predict mode (Phase 13 §4) — mutually exclusive with recall.
+  const [predictMode, setPredictMode] = useState(false);
+  const [predictScore, setPredictScore] = useState({ correct: 0, total: 0 });
+  const [predictAnswered, setPredictAnswered] = useState(false);
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const stepAreaRef = useRef<HTMLDivElement>(null);
@@ -350,12 +360,48 @@ export function VisualizerPage({
       }
       const target = stepAreaRef.current;
       if (!target) return;
-      const canvas = await html2canvas(target, { backgroundColor: "#000", scale: 2 });
+      const canvas = await html2canvas(target, {
+        backgroundColor: getComputedStyle(target).getPropertyValue("--ink").trim() || undefined,
+        scale: 2,
+      });
       const link = document.createElement("a");
       link.download = `dsa-step-${currentStep + 1}.png`;
       link.href = canvas.toDataURL();
       link.click();
     } finally { setExporting(false); }
+  }
+
+  /* ⚡ Export (Phase 13 §5) ─────────────────────────────────────────────── */
+  function getExportTarget(includeCaption: boolean): HTMLElement | null {
+    const el = stepAreaRef.current;
+    if (!el) return null;
+    // The canvas card's parent column also holds the caption card; widening to
+    // it gives us "canvas + caption" without a second ref.
+    if (includeCaption && el.parentElement) return el.parentElement;
+    return el;
+  }
+
+  /** Jump to a step and resolve once the frame has painted (for export). */
+  async function goToStepForExport(index: number): Promise<void> {
+    stopPlay();
+    setCurrentStep(index);
+    await new Promise<void>((r) => requestAnimationFrame(() => r()));
+    await new Promise<void>((r) => requestAnimationFrame(() => r()));
+    await new Promise((r) => setTimeout(r, 60));
+  }
+
+  function handleExportingChange(next: boolean): void {
+    setExporting(next);
+    if (next) {
+      exportSnapshotRef.current = { step: currentStep, playing: isPlaying };
+      stopPlay();
+    }
+  }
+
+  function handleExportFinished(): void {
+    const snap = exportSnapshotRef.current;
+    exportSnapshotRef.current = null;
+    if (snap) setCurrentStep(snap.step);
   }
 
   function toggleBookmark(i: number) {
@@ -526,8 +572,22 @@ export function VisualizerPage({
       setRevealedSteps(new Set());
       setSavedPredictions({});
     } else {
+      setPredictMode(false); // mutually exclusive with predict
       setRecallMode(true);
       setRevealedSteps(new Set([0]));
+    }
+  }
+
+  function togglePredictMode() {
+    if (predictMode) {
+      setPredictMode(false);
+      setPredictAnswered(false);
+    } else {
+      setRecallMode(false); // mutually exclusive with recall
+      setRevealedSteps(new Set());
+      setSavedPredictions({});
+      setPredictMode(true);
+      setPredictAnswered(false);
     }
   }
 
@@ -682,7 +742,29 @@ export function VisualizerPage({
   /* ── Caption card (beneath the canvas) ──────────────── */
   const CaptionCard = (
     <div className="panel p-3 sm:p-4 flex-shrink-0">
-      {!isStepRevealed ? RecallPanel : (
+      {predictMode ? (
+        <PredictMode
+          step={step}
+          nextStep={result.dryRun[currentStep + 1]}
+          active={predictMode}
+          onAnswer={(correct) => {
+            setPredictAnswered(true);
+            // Brief flash, then advance to the next step.
+            window.setTimeout(() => {
+              setPredictAnswered(false);
+              handleNext();
+            }, 900);
+            // Summary toast at the last step.
+            if (currentStep >= totalSteps - 1) {
+              toast.info(
+                `Predict summary — ${predictScore.correct}/${predictScore.total} correct`,
+              );
+            }
+            void correct;
+          }}
+          onScore={(correct, total) => setPredictScore({ correct, total })}
+        />
+      ) : !isStepRevealed ? RecallPanel : (
         <>
           <div className="flex items-start gap-3">
             <span
@@ -917,6 +999,9 @@ export function VisualizerPage({
 
   /* ── Render ─────────────────────────────────────────── */
   return (
+    // `exporting` collapses every framer-motion transition so html2canvas
+    // never catches a card mid-fade.
+    <MotionConfig transition={exporting ? { duration: 0, ease: "linear" } : undefined}>
     <div
       className="relative h-screen flex flex-col overflow-hidden"
       style={{ background: "var(--ink)" }}
@@ -1020,6 +1105,24 @@ export function VisualizerPage({
               <span className="hidden sm:inline">RECALL</span>
             </button>
 
+            {/* Predict toggle (Phase 13 §4) — mutually exclusive with recall */}
+            <button
+              onClick={togglePredictMode}
+              aria-label="Toggle predict mode"
+              aria-pressed={predictMode}
+              className="flex items-center gap-1 font-mono text-xs border px-2 py-1 rounded-lg transition-all"
+              style={{
+                background: predictMode ? "var(--acid)" : "transparent",
+                borderColor: predictMode ? "var(--acid)" : "var(--line)",
+                color: predictMode ? "var(--ink)" : "var(--dim)",
+                fontWeight: predictMode ? 700 : 400,
+              }}
+              title="Predict the next value before it happens"
+            >
+              <Zap size={11} />
+              <span className="hidden sm:inline">PREDICT</span>
+            </button>
+
             {/* Keyboard */}
             <button
               onClick={() => setShowKeys((v) => !v)}
@@ -1061,6 +1164,19 @@ export function VisualizerPage({
             >
               <Download size={11} style={{ color: "var(--acid)" }} />
               <span className="hidden sm:inline">{exporting ? "..." : "export PNG"}</span>
+            </button>
+
+            {/* Export GIF / WebM (Phase 13 §5) */}
+            <button
+              onClick={() => setExportOpen(true)}
+              disabled={exporting}
+              aria-label="Export animation (GIF or WebM)"
+              className="flex items-center gap-1.5 font-mono text-xs border border-line px-2.5 py-1.5 rounded-lg transition-colors hover:bg-elevated hover:border-line-strong disabled:opacity-40"
+              style={{ color: "var(--fg)" }}
+              title="Export GIF or WebM"
+            >
+              <Film size={11} style={{ color: "var(--acid)" }} />
+              <span className="hidden sm:inline">export GIF</span>
             </button>
           </>
         }
@@ -1384,21 +1500,38 @@ export function VisualizerPage({
           </div>
         </div>
       ) : (
-        <StepControls
-          currentStep={currentStep}
-          totalSteps={totalSteps}
-          isPlaying={isPlaying}
-          speedMs={speedMs}
-          bookmarks={bookmarks}
-          steps={result.dryRun}
-          onPrev={handlePrev}
-          onNext={handleNext}
-          onPlayPause={handlePlayPause}
-          onReset={handleReset}
-          onSpeedChange={(ms) => setSpeedMs(ms)}
-          onJump={handleJump}
-          onToggleBookmark={toggleBookmark}
-        />
+        <div className="flex items-stretch flex-shrink-0">
+          {/* Predict score pill (X/Y correct) */}
+          {predictMode && (
+            <div
+              className="flex items-center gap-1 px-2.5 border-r border-line flex-shrink-0 font-mono text-[11px]"
+              style={{ background: "var(--surface)", color: "var(--dim)" }}
+              aria-label={`Predict score ${predictScore.correct} of ${predictScore.total} correct`}
+            >
+              <span style={{ color: "var(--ok)", fontWeight: 700 }}>{predictScore.correct}</span>
+              <span>/</span>
+              <span>{predictScore.total}</span>
+              <span className="hidden sm:inline ml-1">correct</span>
+            </div>
+          )}
+          <div className="flex-1 min-w-0">
+            <StepControls
+              currentStep={currentStep}
+              totalSteps={totalSteps}
+              isPlaying={isPlaying}
+              speedMs={speedMs}
+              bookmarks={bookmarks}
+              steps={result.dryRun}
+              onPrev={handlePrev}
+              onNext={handleNext}
+              onPlayPause={handlePlayPause}
+              onReset={handleReset}
+              onSpeedChange={(ms) => setSpeedMs(ms)}
+              onJump={handleJump}
+              onToggleBookmark={toggleBookmark}
+            />
+          </div>
+        </div>
       )}
 
       <CompareDialog
@@ -1416,7 +1549,7 @@ export function VisualizerPage({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="fixed inset-0 z-40 bg-ink/60"
+              className="fixed inset-0 z-40 bg-ink()/60"
               onClick={() => setShowSidebar(false)}
             />
             <motion.div
@@ -1443,6 +1576,19 @@ export function VisualizerPage({
           </>
         )}
       </AnimatePresence>
+
+      {/* ⚡ GIF / WebM export (Phase 13 §5) */}
+      <ExportDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        getTarget={getExportTarget}
+        goToStep={goToStepForExport}
+        totalSteps={totalSteps}
+        title={result.pattern}
+        onExportingChange={handleExportingChange}
+        onFinished={handleExportFinished}
+      />
     </div>
+    </MotionConfig>
   );
 }

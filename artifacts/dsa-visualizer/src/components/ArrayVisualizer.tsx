@@ -1,10 +1,6 @@
 import { motion, AnimatePresence } from "framer-motion";
 import type { ArrayState } from "@/lib/ai/types";
-import {
-  SPRING, EASE_OUT, role, roleHex, INK,
-  FLASH_RING, FLASH_RING_OFF, FLASH_TRANSITION,
-  useChangeFlash,
-} from "@/lib/motion";
+import { SPRING, EASE_OUT, role, roleHex, ink, flashRing, flashRingOff, FLASH_TRANSITION, useChangeFlash, tint } from "@/lib/motion";
 
 interface Props {
   arrayState: ArrayState;
@@ -43,10 +39,10 @@ export function ArrayVisualizer({ arrayState }: Props) {
                 className="w-16 h-16 flex items-center justify-center font-mono font-bold border"
                 animate={{
                   scale: isHighlighted ? 1.1 : 1,
-                  backgroundColor: isHighlighted ? roleHex.current : "rgba(255,255,255,0)",
-                  borderColor: isHighlighted ? roleHex.current : "rgba(255,255,255,0.14)",
-                  color: isHighlighted ? INK : "rgba(255,255,255,0.65)",
-                  boxShadow: isFlash ? FLASH_RING : FLASH_RING_OFF,
+                  backgroundColor: isHighlighted ? roleHex.current : "transparent",
+                  borderColor: isHighlighted ? roleHex.current : tint("--fg", 0.14),
+                  color: isHighlighted ? ink() : tint("--fg", 0.65),
+                  boxShadow: isFlash ? flashRing() : flashRingOff(),
                 }}
                 transition={{
                   layout: SPRING,

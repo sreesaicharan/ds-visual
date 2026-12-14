@@ -12,6 +12,7 @@ import {
 import { ArrowLeftRight, RotateCcw } from "lucide-react";
 import { parseBigO, bigOCurve, SEVERITY_COLORS, type BigOCurve } from "../lib/bigO";
 import type { Complexity } from "../lib/ai/types";
+import { tint } from "../lib/motion";
 
 interface Props {
   /** Absent on older sessions → friendly empty state. */
@@ -214,7 +215,7 @@ export function ComplexityPanel({
               />
               <Tooltip content={<CurveTooltip />} cursor={{ stroke: "var(--line-strong)" }} />
               {CURVES.map((curve) => {
-                let stroke = "rgba(255,255,255,0.22)";
+                let stroke = tint("--fg", 0.22);
                 let width = 1;
                 if (dual) {
                   if (curve.key === bruteCurve) {

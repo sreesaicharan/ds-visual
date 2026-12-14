@@ -1,5 +1,5 @@
-import { lazy, Suspense, useState } from "react";
-import { Switch, Route, Router as WouterRouter } from "wouter";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { MotionConfig } from "framer-motion";
 import { Toaster } from "sonner";
 import type { AnalysisResult } from "@/lib/ai/types";
@@ -8,6 +8,8 @@ import { VisualizerPage, type Approach } from "@/pages/VisualizerPage";
 import { useHistory } from "@/hooks/useHistory";
 import { computeStats } from "@/hooks/useStats";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { getStoredTheme, applyTheme } from "./lib/theme";
+import { CommandPalette } from "./components/CommandPalette";
 
 // Lazy: CodeMirror + the Pyodide worker stay out of the main bundle.
 const CompilerPage = lazy(() =>
@@ -29,6 +31,29 @@ function NotFound() {
 
 function App() {
   const [result, setResult] = useState<AnalysisResult | null>(null);
+  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">(() =>
+    document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark",
+  );
+
+  // Keep the toast theme in sync, and follow prefers-color-scheme while the
+  // stored choice is "system".
+  useEffect(() => {
+    const update = () => {
+      setResolvedTheme(
+        document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark",
+      );
+    };
+    window.addEventListener("dsa-trace-theme", update);
+    const mq = window.matchMedia("(prefers-color-scheme: light)");
+    const mqUpdate = () => {
+      if (getStoredTheme() === "system") applyTheme("system");
+    };
+    mq.addEventListener("change", mqUpdate);
+    return () => {
+      window.removeEventListener("dsa-trace-theme", update);
+      mq.removeEventListener("change", mqUpdate);
+    };
+  }, []);
   const { history, addToHistory, removeFromHistory, updateEntryApproaches } = useHistory();
   const stats = computeStats(history);
 
@@ -38,6 +63,25 @@ function App() {
     Partial<Record<"brute" | "optimal", AnalysisResult>> | undefined
   >(undefined);
   const [activeApproach, setActiveApproach] = useState<Approach>("optimal");
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [, navigate] = useLocation();
+
+  // Global Ctrl/Cmd+K (and the header's ⌘K button) toggles the palette.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    const onTrigger = () => setPaletteOpen(true);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("dsa-trace:palette", onTrigger);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("dsa-trace:palette", onTrigger);
+    };
+  }, []);
 
   function handleResult(
     next: AnalysisResult,
@@ -109,8 +153,20 @@ function App() {
           </Switch>
         </ErrorBoundary>
 
+        {/* Command palette (Ctrl/Cmd+K, or the ⌘K button in the header). */}
+        <CommandPalette
+          open={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+          onNavigate={(path) => {
+            setPaletteOpen(false);
+            navigate(path);
+          }}
+          onLoadExample={() => {
+            setPaletteOpen(false);
+          }}
+        />
         <Toaster
-          theme="dark"
+          theme={resolvedTheme}
           position="bottom-right"
           toastOptions={{
             style: {

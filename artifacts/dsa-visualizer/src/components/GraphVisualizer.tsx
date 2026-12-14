@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { motion } from "framer-motion";
 import type { GraphState } from "@/lib/ai/types";
-import { EASE_OUT, FLASH_TRANSITION, roleHex, INK, useChangeFlash } from "@/lib/motion";
+import { EASE_OUT, FLASH_TRANSITION, roleHex, ink, useChangeFlash, tint } from "@/lib/motion";
 
 interface Props {
   graphState: GraphState;
@@ -53,16 +53,16 @@ export function GraphVisualizer({ graphState }: Props) {
       <p className="font-mono text-xs mb-2 uppercase tracking-widest" style={{ color: "var(--dim)" }}>
         {name}
         {isDirected && (
-          <span className="ml-2 border px-1 font-mono" style={{ borderColor: "rgba(255,255,255,0.2)", color: "var(--dim)", fontSize: 9 }}>
+          <span className="ml-2 border px-1 font-mono" style={{ borderColor: tint("--fg", 0.2), color: "var(--dim)", fontSize: 9 }}>
             directed
           </span>
         )}
       </p>
-      <div className="border overflow-hidden" style={{ background: "rgba(255,255,255,0.02)", borderColor: "rgba(255,255,255,0.1)" }}>
+      <div className="border overflow-hidden" style={{ background: tint("--fg", 0.02), borderColor: tint("--fg", 0.1) }}>
         <svg width={svgSize} height={svgSize} style={{ display: "block" }}>
           <defs>
             <marker id="arr" markerWidth="7" markerHeight="5" refX="5" refY="2.5" orient="auto">
-              <polygon points="0 0, 7 2.5, 0 5" fill="rgba(255,255,255,0.3)" />
+              <polygon points="0 0, 7 2.5, 0 5" fill={tint("--fg", 0.3)} />
             </marker>
             <marker id="arr-hl" markerWidth="7" markerHeight="5" refX="5" refY="2.5" orient="auto">
               <polygon points="0 0, 7 2.5, 0 5" fill={roleHex.current} />
@@ -84,7 +84,7 @@ export function GraphVisualizer({ graphState }: Props) {
                   x1={isDirected ? sx : from.x} y1={isDirected ? sy : from.y}
                   x2={ex} y2={ey}
                   animate={{
-                    stroke: isHl ? roleHex.current : "rgba(255,255,255,0.18)",
+                    stroke: isHl ? roleHex.current : tint("--fg", 0.18),
                     strokeWidth: isHl ? 2 : 1,
                   }}
                   transition={EASE_OUT}
@@ -94,7 +94,7 @@ export function GraphVisualizer({ graphState }: Props) {
                   <motion.text
                     x={midX} y={midY - 6} textAnchor="middle" fontSize={9}
                     fontFamily="monospace"
-                    animate={{ fill: isHl ? roleHex.current : "#94949d" }}
+                    animate={{ fill: isHl ? roleHex.current : tint("--dim", 1) }}
                     transition={EASE_OUT}
                   >
                     {String(edge.weight)}
@@ -111,26 +111,26 @@ export function GraphVisualizer({ graphState }: Props) {
             const isHighlighted = node.highlighted;
             const isFlash = flash.has(idx);
             const fill = isFlash
-              ? "rgba(182,255,59,0.38)"
+              ? tint("--acid", 0.38)
               : isHighlighted
                 ? roleHex.current
                 : isVisited
-                  ? "rgba(52,211,153,0.12)"
-                  : "rgba(255,255,255,0.04)";
+                  ? tint("--ok", 0.12)
+                  : tint("--fg", 0.04);
             const stroke = isFlash
-              ? "rgba(182,255,59,0.9)"
+              ? tint("--acid", 0.9)
               : isHighlighted
                 ? roleHex.current
                 : isVisited
-                  ? "rgba(52,211,153,0.5)"
-                  : "rgba(255,255,255,0.15)";
+                  ? tint("--ok", 0.5)
+                  : tint("--fg", 0.15);
             const textFill = isFlash
-              ? "rgba(255,255,255,0.85)"
+              ? tint("--fg", 0.85)
               : isHighlighted
-                ? INK
+                ? ink()
                 : isVisited
                   ? roleHex.visited
-                  : "rgba(255,255,255,0.55)";
+                  : tint("--fg", 0.55);
             return (
               <g key={node.id}>
                 <motion.circle

@@ -1,9 +1,14 @@
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import cors from "cors";
+import helmet from "helmet";
+import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { apiRateLimit } from "./lib/rateLimit";
+import { db } from "@workspace/db";
+import { refreshTokens, emailTokens } from "@workspace/db/schema";
+import { and, isNull, sql } from "drizzle-orm";
 
 const app: Express = express();
 
@@ -18,6 +23,13 @@ const allowedOrigins = (process.env["ALLOWED_ORIGINS"] ?? "")
   .filter(Boolean);
 const isDev = process.env["NODE_ENV"] !== "production";
 
+// trust proxy: default 1; overridable via TRUST_PROXY (number of hops).
+const trustProxyRaw = process.env["TRUST_PROXY"];
+const trustProxy = trustProxyRaw !== undefined && Number.isFinite(Number(trustProxyRaw)) && Number(trustProxyRaw) >= 0
+  ? Number(trustProxyRaw)
+  : 1;
+app.set("trust proxy", trustProxy);
+
 app.use(
   cors({
     origin(origin, callback) {
@@ -27,6 +39,7 @@ app.use(
       }
       return callback(null, false);
     },
+    credentials: true,
   }),
 );
 
@@ -69,6 +82,8 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
+app.use(helmet());
+app.use(cookieParser());
 app.use(express.json({ limit: "100kb" }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -85,6 +100,25 @@ app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
   }
   next(err);
 });
+
+// ── Cleanup job: delete expired refresh & email tokens ─────────────────────
+// Runs on startup and every 6h.
+async function cleanupExpiredTokens(): Promise<void> {
+  try {
+    const now = new Date();
+    await db
+      .delete(refreshTokens)
+      .where(
+        and(sql`${refreshTokens.expiresAt} <= ${now}`, isNull(refreshTokens.revokedAt)),
+      );
+    await db.delete(emailTokens).where(sql`${emailTokens.expiresAt} <= ${now}`);
+  } catch (err) {
+    logger.warn({ err }, "auth token cleanup failed");
+  }
+}
+
+cleanupExpiredTokens();
+setInterval(cleanupExpiredTokens, 6 * 60 * 60 * 1000);
 
 app.use("/api", apiRateLimit, router);
 

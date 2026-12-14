@@ -1,14 +1,31 @@
 # DSA Visual Dry-Run (dsa-trace)
 
-Paste a DSA problem (or load one from the example bank), and the app produces an AI-generated, step-by-step dry-run with live visualizations of arrays, hashmaps, linked lists, trees, graphs, matrices, stacks/queues, and variables. Walk through the steps, re-explain them in simple or technical mode, ask questions about a step, and export the current step as a PNG.
+Paste a DSA problem (or load one from the example bank), and the app produces an AI-generated, step-by-step dry-run with live visualizations of arrays, hashmaps, linked lists, trees, graphs, matrices, stacks/queues, and variables. Walk through the steps, re-explain them in simple or technical mode, ask questions about a step, and export the run as a PNG, GIF, or WebM.
 
 ## Features
 
 - **Analyze page** (`/`): paste a problem (title, description, examples) or extract it from a LeetCode/HackerRank URL; example bank with search/filter; recent sessions (streak/xp/solved stats).
-- **Visualizer page** (`/visualize`): step timeline (play/pause, prev/next, reset), per-step full state snapshots of all data structures, code panels (Python/Java/C++), variable tracking, bookmarks, notes, recall mode, step re-explain (simpler/technical), step chat, PNG export.
+- **Visualizer page** (`/visualize`): step timeline (play/pause, prev/next, reset), per-step full state snapshots of all data structures, code panels (Python/Java/C++), variable tracking, bookmarks, notes, recall mode, predict mode, step re-explain (simpler/technical), step chat, PNG export, GIF/WebM animation export.
+- **Themes:** light / dark / system, chosen from the header menu or the command palette and persisted in `localStorage` (`dsa-trace-theme`). An inline script in `index.html` applies it before first paint, so there is no flash of the wrong theme.
+- **Command palette** (`Ctrl`/`⌘` + `K`): navigate, load an example, reopen a recent session, run actions (export PNG/GIF, toggle split view), and switch theme — arrow keys to move, `Enter` to run, `Esc` to dismiss.
+- **Predict mode:** alongside recall mode, asks "what will `<var>` be after this step?" with four shuffled options derived from the per-step variable snapshots (no extra AI calls). Correct/wrong chips, `1`–`4` shortcuts, skip, running score, summary toast.
+- **Animation export:** GIF (encoded in a Web Worker) or WebM (offscreen canvas + `MediaRecorder`), with configurable seconds-per-step and width, an even 60-step sample cap, progress + cancel, preview, and a `dsa-trace-<title>` filename.
 - **Compiler page** (`/compiler`, lazy-loaded): in-browser Python playground powered by Pyodide 0.29.3 in a Web Worker — no code ever runs on the API server. CodeMirror editor (token syntax theme, font/tab settings), stdin tab feeding `input()`, starter templates (Hello world, Two Sum, Read input), debounced localStorage autosave, streamed output with Copy/Clear, red gutter marker on the error line with traceback click-to-jump, 10s timeout and Stop via worker restart. The visualizer's Python code panel can hand its code over via **Open in compiler**.
 - **API server** (`artifacts/api-server`, Express 5): `POST /api/analyze` (Groq, with model fallback + caching), `POST /api/explain-step`, `POST /api/step-chat`, `POST /api/extract-problem`, `GET /api/healthz`.
 - Client validates the AI response against a Zod schema before rendering.
+
+## Keyboard
+
+| Key | Action |
+| --- | --- |
+| `Ctrl` / `⌘` + `K` | Open the command palette |
+| `←` / `→` | Previous / next step |
+| `Space` | Play / pause |
+| `R` | Reset to step 1 |
+| `B` | Bookmark the current step |
+| `S` | Toggle split view (wide screens) |
+| `F` | Toggle sync/free split playback |
+| `1`–`4` | Pick a predict-mode option |
 
 ## Stack
 
@@ -23,7 +40,7 @@ The main dependencies in use include:
 
 - **Frontend and UI:** React, React DOM, Vite, TypeScript, Tailwind CSS, Framer Motion, Wouter, Lucide React, Radix UI components, and Zod.
 - **API:** Express, CORS, Pino logging, and the OpenAI SDK. The API calls Groq through that SDK.
-- **Visualization and utilities:** `html2canvas` for image export, plus `react-hook-form`, `date-fns`, `recharts`, `sonner`, and related UI packages. Some are scaffolding or component-library dependencies rather than central to the current app flow.
+- **Visualization and utilities:** `html2canvas` for image export, `gifenc` for GIF encoding (in a Web Worker), plus `react-hook-form`, `date-fns`, `recharts`, `sonner`, and related UI packages. Some are scaffolding or component-library dependencies rather than central to the current app flow.
 - **Workspace tooling:** pnpm, Orval, Drizzle ORM/Drizzle Kit, PostgreSQL's `pg` driver, and esbuild.
 - **Present in package manifests but apparently unused by the current app code:** `@google/generative-ai`; also some API/database packages are declared without being used by the current routes.
 
@@ -79,8 +96,10 @@ Then open <http://localhost:18577>. The app is at `/` (analyze) and `/visualize`
 | `VITE_API_URL` | Vite frontend | Base URL of the API (e.g. `http://localhost:8080`); defaults to same-origin |
 | `GROQ_API_KEY` | API server | Groq API key for `/api/analyze`, `/api/explain-step`, `/api/step-chat`, `/api/extract-problem` (required — server exits at startup without it) |
 | `ALLOWED_ORIGINS` | API server | Comma-separated CORS allowlist (e.g. `https://your-site.example,http://localhost:18577`). Empty = permissive in dev (`NODE_ENV` unset/development), deny cross-origin in production |
-| `ANALYZE_RATE_PER_MIN` | API server | Optional override for the `/api/analyze` rate limit (default `10`) |
-| `API_RATE_PER_MIN` | API server | Optional override for other `/api/*` routes (default `30`) |
+| `ANALYZE_RATE_PER_MIN` | API server | Optional override for the `/api/analyze` + `/api/analyze-alt` rate limit (default `10`) |
+| `EXTRACT_RATE_PER_MIN` | API server | Optional override for `/api/explain-step`, `/api/step-chat`, `/api/extract-problem` (default `30`) |
+| `GLOBAL_ANALYZE_RATE_PER_MIN` | API server | Global cap of analyze-family requests per minute (default `60`) |
+| `TRUST_PROXY` | API server | Trust proxy hop count (default `1`); set to `0` behind a direct connection |
 | `LOG_LEVEL` | API server | pino log level (default `info`) |
 
 ## Deployment
@@ -99,7 +118,7 @@ To test the 429 path locally: start the API with `$env:ANALYZE_RATE_PER_MIN='2'`
 
 ## Infrastructure & resilience
 
-- **Rate limiting (per IP, in-memory):** `/api/analyze` 10/min, all other `/api/*` routes 30/min (override with `ANALYZE_RATE_PER_MIN` / `API_RATE_PER_MIN`). Exceeding the limit returns `429` with header `Retry-After: <seconds>` and body `{ "error": "rate_limited", "retryAfter": <seconds> }`. The client shows a live-countdown toast, disables **Analyze** until the window resets, and preserves your input.
+- **Rate limiting (per IP, in-memory):** `/api/analyze` + `/api/analyze-alt`: 10/min (override `ANALYZE_RATE_PER_MIN`); `/api/explain-step`, `/api/step-chat`, `/api/extract-problem`: 30/min (override `EXTRACT_RATE_PER_MIN`); global cap of 60 analyze-family requests/min (override `GLOBAL_ANALYZE_RATE_PER_MIN`). Exceeding a limit returns `429` with header `Retry-After: <seconds>` and body `{ "error": "rate_limited", "retryAfter": <seconds> }`. The client shows a live-countdown toast, disables **Analyze** until the window resets, and preserves your input.
 - **Request guards:** JSON bodies capped at 100kb (413 beyond that), problem text capped at 8,000 characters (400 beyond that), CORS allowlist via `ALLOWED_ORIGINS` (permissive only outside production).
 - **Groq calls:** 45s timeout via `AbortController` → `504` on timeout. On a Groq 429 the server reads `retry-after` and tries the next model in `MODELS`; if all models are rate-limited it returns our own `429` with `retryAfter`. Exactly one retry on 5xx/network errors.
 - **Dedupe + caching:** identical in-flight analyze requests (same text hash) share one upstream call. Server caches analyze responses 48h and explain/extract responses 24h, each capped at ~200 entries (simple LRU). The client also caches the last ~20 analyze results in `localStorage` keyed by a hash of the problem text and checks it before calling the API.

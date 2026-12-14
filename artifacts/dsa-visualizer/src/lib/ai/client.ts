@@ -22,7 +22,7 @@ const cellSchema = z.object({
 const pointerSchema = z.object({
   name: anyStr,
   index: anyNum,
-  color: z.any().transform((v) => (typeof v === "string" && v ? v : "#6366f1")),
+  color: z.any().transform((v) => (typeof v === "string" && v ? v : "var(--brute)")),
 });
 
 const arrayStateSchema = z.object({
@@ -59,7 +59,7 @@ const linkedListNodeSchema = z.object({
 const linkedListPointerSchema = z.object({
   name: anyStr,
   nodeId: anyStr,
-  color: z.any().transform((v) => (typeof v === "string" && v ? v : "#6366f1")),
+  color: z.any().transform((v) => (typeof v === "string" && v ? v : "var(--brute)")),
 });
 
 const linkedListStateSchema = z.object({
@@ -118,7 +118,7 @@ const matrixPointerSchema = z.object({
   name: anyStr,
   row: anyNum,
   col: anyNum,
-  color: z.any().transform((v) => (typeof v === "string" && v ? v : "#e879f9")),
+  color: z.any().transform((v) => (typeof v === "string" && v ? v : "var(--mark)")),
 });
 
 const matrixStateSchema = z.object({

@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { motion } from "framer-motion";
 import type { TreeState, TreeNode } from "@/lib/ai/types";
-import { EASE_OUT, FLASH_TRANSITION, roleHex, INK, useChangeFlash } from "@/lib/motion";
+import { EASE_OUT, FLASH_TRANSITION, roleHex, ink, useChangeFlash, tint } from "@/lib/motion";
 
 interface Props {
   treeState: TreeState;
@@ -77,14 +77,14 @@ export function TreeVisualizer({ treeState }: Props) {
       <p className="font-mono text-xs mb-2 uppercase tracking-widest" style={{ color: "var(--dim)" }}>
         {name}
       </p>
-      <div className="border overflow-x-auto" style={{ background: "rgba(255,255,255,0.02)", borderColor: "rgba(255,255,255,0.1)" }}>
+      <div className="border overflow-x-auto" style={{ background: tint("--fg", 0.02), borderColor: tint("--fg", 0.1) }}>
         <svg width={svgW} height={svgH} style={{ display: "block", minWidth: svgW }}>
           {edges.map((e, i) => (
             <motion.line
               key={i}
               x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2}
               animate={{
-                stroke: e.highlighted ? roleHex.current : "rgba(255,255,255,0.15)",
+                stroke: e.highlighted ? roleHex.current : tint("--fg", 0.15),
                 strokeWidth: e.highlighted ? 2 : 1,
               }}
               transition={EASE_OUT}
@@ -100,26 +100,26 @@ export function TreeVisualizer({ treeState }: Props) {
             const isHighlighted = node.highlighted;
             const isFlash = flash.has(idx);
             const fill = isFlash
-              ? "rgba(182,255,59,0.38)"
+              ? tint("--acid", 0.38)
               : isHighlighted
                 ? roleHex.current
                 : isVisited
-                  ? "rgba(52,211,153,0.14)"
-                  : "rgba(255,255,255,0.04)";
+                  ? tint("--ok", 0.14)
+                  : tint("--fg", 0.04);
             const stroke = isFlash
-              ? "rgba(182,255,59,0.9)"
+              ? tint("--acid", 0.9)
               : isHighlighted
                 ? roleHex.current
                 : isVisited
-                  ? "rgba(52,211,153,0.5)"
-                  : "rgba(255,255,255,0.15)";
+                  ? tint("--ok", 0.5)
+                  : tint("--fg", 0.15);
             const textFill = isFlash
-              ? "rgba(255,255,255,0.85)"
+              ? tint("--fg", 0.85)
               : isHighlighted
-                ? INK
+                ? ink()
                 : isVisited
                   ? roleHex.visited
-                  : "rgba(255,255,255,0.55)";
+                  : tint("--fg", 0.55);
 
             return (
               <g key={node.id}>
