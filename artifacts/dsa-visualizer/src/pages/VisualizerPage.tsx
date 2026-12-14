@@ -607,7 +607,7 @@ export function VisualizerPage({
     setPendingExplain((p) => { const s = new Set(p); s.add(stepIdx); return s; });
     setExplainModes((p) => ({ ...p, [stepIdx]: mode }));
     try {
-      const explanation = await explainStep(approachResult.dryRun[stepIdx].description, approachResult.pattern, mode);
+      const explanation = await explainStep(approachResult.dryRun[stepIdx]?.description ?? "", approachResult.pattern, mode);
       setAltExplanations((p) => ({ ...p, [stepIdx]: explanation }));
     } catch { /* silently fail */ }
     finally { setPendingExplain((p) => { const s = new Set(p); s.delete(stepIdx); return s; }); }
@@ -624,7 +624,13 @@ export function VisualizerPage({
     );
   }
 
-  const step = result.dryRun[currentStep];
+  const step =
+    result.dryRun[currentStep] ?? {
+      description: "",
+      codeLineStart: undefined,
+      codeLineEnd: undefined,
+      state: { variables: [] },
+    };
   const state = step?.state ?? { arrays: [], hashmaps: [], linkedLists: [], trees: [], graphs: [], matrices: [], stacks: [], queues: [], variables: [] };
   const hasNote = !!annotations[currentStep]?.trim();
   const noteCount = Object.values(annotations).filter((n) => n.trim()).length;
@@ -1312,8 +1318,8 @@ export function VisualizerPage({
                     code={approaches.brute.code}
                     javaCode={approaches.brute.javaCode}
                     cppCode={approaches.brute.cppCode}
-                    highlightStart={approaches.brute.dryRun[split.bruteStep].codeLineStart}
-                    highlightEnd={approaches.brute.dryRun[split.bruteStep].codeLineEnd}
+                    highlightStart={approaches.brute.dryRun[split.bruteStep]?.codeLineStart}
+                    highlightEnd={approaches.brute.dryRun[split.bruteStep]?.codeLineEnd}
                   />
                 )}
                 {splitTab === "codeB" && approaches.optimal && (
@@ -1321,19 +1327,19 @@ export function VisualizerPage({
                     code={approaches.optimal.code}
                     javaCode={approaches.optimal.javaCode}
                     cppCode={approaches.optimal.cppCode}
-                    highlightStart={approaches.optimal.dryRun[split.optimalStep].codeLineStart}
-                    highlightEnd={approaches.optimal.dryRun[split.optimalStep].codeLineEnd}
+                    highlightStart={approaches.optimal.dryRun[split.optimalStep]?.codeLineStart}
+                    highlightEnd={approaches.optimal.dryRun[split.optimalStep]?.codeLineEnd}
                   />
                 )}
                 {splitTab === "varsA" &&
-                  (approaches.brute?.dryRun[split.bruteStep].state.variables.length ? (
-                    <VariablesPanel variables={approaches.brute.dryRun[split.bruteStep].state.variables} />
+                  (approaches.brute?.dryRun[split.bruteStep]?.state.variables.length ? (
+                    <VariablesPanel variables={approaches.brute.dryRun[split.bruteStep]?.state.variables ?? []} />
                   ) : (
                     <p className="font-mono text-xs" style={{ color: "var(--dim)" }}>no variables tracked on this step.</p>
                   ))}
                 {splitTab === "varsB" &&
-                  (approaches.optimal?.dryRun[split.optimalStep].state.variables.length ? (
-                    <VariablesPanel variables={approaches.optimal.dryRun[split.optimalStep].state.variables} />
+                  (approaches.optimal?.dryRun[split.optimalStep]?.state.variables.length ? (
+                    <VariablesPanel variables={approaches.optimal.dryRun[split.optimalStep]?.state.variables ?? []} />
                   ) : (
                     <p className="font-mono text-xs" style={{ color: "var(--dim)" }}>no variables tracked on this step.</p>
                   ))}
@@ -1362,11 +1368,11 @@ export function VisualizerPage({
                     embedded
                     active={splitTab === "chat"}
                     pattern={focusedResult.pattern}
-                    stepDescription={focusedResult.dryRun[focusedStep].description}
+                    stepDescription={focusedResult.dryRun[focusedStep]?.description ?? ""}
                     codeLines={focusedResult.code.split("\n")}
-                    highlightStart={focusedResult.dryRun[focusedStep].codeLineStart}
-                    highlightEnd={focusedResult.dryRun[focusedStep].codeLineEnd}
-                    variables={focusedResult.dryRun[focusedStep].state.variables}
+                    highlightStart={focusedResult.dryRun[focusedStep]?.codeLineStart}
+                    highlightEnd={focusedResult.dryRun[focusedStep]?.codeLineEnd}
+                    variables={focusedResult.dryRun[focusedStep]?.state.variables ?? []}
                     stepNumber={focusedStep + 1}
                   />
                 )}
