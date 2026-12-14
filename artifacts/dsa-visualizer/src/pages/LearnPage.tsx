@@ -1,75 +1,69 @@
-import { useEffect, useState } from "react";
-import { useLocation } from "wouter";
-import { ArrowRight, Check, FlaskConical, GraduationCap, Timer } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Link } from "wouter";
+import { ChevronDown, ChevronRight, GraduationCap, Search } from "lucide-react";
 import { AppHeader } from "../components/layout/AppHeader";
+import { StriverStatusRadio, type StatusChoice } from "../components/StriverStatusRadio";
 import { useHistory } from "../hooks/useHistory";
 import { computeStats } from "../hooks/useStats";
-import { EXAMPLES, type ExampleDef } from "./AnalyzePage";
+import { countProgress, useStriverProgress } from "../lib/striverProgress";
+import {
+  STRIVER_QUESTIONS,
+  STRIVER_STEPS,
+  type StriverQuestionRef,
+} from "../data/striverSheet";
 
-interface Props {
-  onLoadExample: (example: ExampleDef) => void;
-}
+const DIFF_COLOR: Record<string, string> = {
+  Easy: "var(--ok)",
+  Medium: "var(--signal)",
+  Hard: "var(--bad)",
+};
 
-const CURRICULUM: Array<{ label: string; tag: string; blurb: string }> = [
-  { label: "Arrays", tag: "Array", blurb: "Linear scans, prefix thinking, in-place tricks" },
-  { label: "Hashing", tag: "HashMap", blurb: "Trade space for O(1) lookups" },
-  { label: "Two Pointers", tag: "Two Pointers", blurb: "Converging and same-direction pointers" },
-  { label: "Stacks", tag: "Stack", blurb: "Matching, monotonic stacks, undo" },
-  { label: "Linked Lists", tag: "Linked List", blurb: "Pointer surgery, reversal, merging" },
-  { label: "Binary Search", tag: "Binary Search", blurb: "Halving the search space every step" },
-  { label: "Trees", tag: "Tree", blurb: "Traversals, depth, ancestors, recursion" },
-  { label: "Graphs", tag: "Graph", blurb: "Grids, islands, flood fill, components" },
-  { label: "Matrices", tag: "Matrix", blurb: "2D grids and in-place rotation" },
-  { label: "Dynamic Programming", tag: "Dynamic Programming", blurb: "Optimal substructure, memoization" },
-];
+const BY_ID = new Map(STRIVER_QUESTIONS.map((q) => [q.id, q]));
 
-function firstLine(text: string): string {
-  return text.split("\n")[0].trim();
-}
-
-function dayOfYear(d: Date): number {
-  const start = new Date(d.getFullYear(), 0, 0);
-  return Math.floor((d.getTime() - start.getTime()) / 86_400_000);
-}
-
-function useMidnightCountdown(): string {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
-  const d = new Date(now);
-  const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
-  const left = Math.max(0, midnight - now);
-  const h = Math.floor(left / 3_600_000);
-  const m = Math.floor((left % 3_600_000) / 60_000);
-  const s = Math.floor((left % 60_000) / 1000);
-  return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-}
-
-export function LearnPage({ onLoadExample }: Props) {
+export function LearnPage() {
   const { history } = useHistory();
   const stats = computeStats(history);
-  const [, navigate] = useLocation();
-  const countdown = useMidnightCountdown();
+  const { progress, setStatus, statusOf } = useStriverProgress();
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | StatusChoice>("all");
+  const [openSteps, setOpenSteps] = useState<Set<number>>(() => new Set([1]));
 
-  const titles = new Set(
-    history.flatMap((e) => [e.problemTitle, e.problemText ? firstLine(e.problemText) : ""]),
+  const overall = useMemo(
+    () => countProgress(progress, STRIVER_QUESTIONS.map((q) => q.id)),
+    [progress],
   );
-  const isDone = (ex: ExampleDef) => titles.has(ex.name) || titles.has(firstLine(ex.text));
-  const doneCount = EXAMPLES.filter(isDone).length;
-  const overallPct = Math.round((doneCount / EXAMPLES.length) * 100);
+  const donePct = overall.total ? (overall.done / overall.total) * 100 : 0;
+  const attemptedPct = overall.total ? (overall.attempted / overall.total) * 100 : 0;
 
-  const today = new Date();
-  const daily = EXAMPLES[dayOfYear(today) % EXAMPLES.length];
-  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-  const dailyDone = history.some(
-    (e) =>
-      e.timestamp >= startOfToday &&
-      (e.problemTitle === daily.name ||
-        e.problemTitle === firstLine(daily.text) ||
-        (e.problemText ? firstLine(e.problemText) : "") === firstLine(daily.text)),
-  );
+  const filtering = query.trim() !== "" || statusFilter !== "all";
+  const q = query.trim().toLowerCase();
+
+  function matches(question: StriverQuestionRef, topicTitle: string, stepTitle: string): boolean {
+    if (statusFilter !== "all" && statusOf(question.id) !== statusFilter) return false;
+    if (!q) return true;
+    return (
+      question.title.toLowerCase().includes(q) ||
+      topicTitle.toLowerCase().includes(q) ||
+      stepTitle.toLowerCase().includes(q)
+    );
+  }
+
+  function toggleStep(no: number) {
+    setOpenSteps((prev) => {
+      const next = new Set(prev);
+      if (next.has(no)) next.delete(no);
+      else next.add(no);
+      return next;
+    });
+  }
+
+  const filterBtn = (active: boolean) =>
+    ({
+      background: active ? "var(--acid)" : "transparent",
+      borderColor: active ? "var(--acid)" : "var(--line)",
+      color: active ? "var(--ink)" : "var(--dim)",
+      fontWeight: active ? 700 : 400,
+    }) as const;
 
   return (
     <div className="min-h-screen flex flex-col dot-grid grain" style={{ background: "var(--ink)" }}>
@@ -81,129 +75,212 @@ export function LearnPage({ onLoadExample }: Props) {
               <GraduationCap size={14} style={{ color: "var(--acid)" }} /> $ dsa-trace --learn
             </p>
             <h1 className="text-3xl sm:text-4xl font-bold leading-[1.05] tracking-tight mb-2" style={{ color: "var(--fg)" }}>
-              Learn the patterns, in order.
+              Striver's A2Z DSA Sheet
             </h1>
             <p className="text-sm leading-relaxed max-w-2xl" style={{ color: "var(--dim)" }}>
-              DSA is ~10 patterns wearing different costumes. Work the path top to bottom — each
-              problem you analyze here counts toward your mastery and your streak.
+              {overall.total} problems across {STRIVER_STEPS.length} steps — the classic interview-prep
+              roadmap. Mark each problem <span style={{ color: "var(--fg)" }}>To do / Attempted / Done</span>,
+              open its solution page for Java code, and track your progress step by step.
             </p>
           </div>
 
-          {/* Daily challenge */}
-          <section
-            className="panel p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-4"
-            style={{ borderColor: "var(--acid)", borderWidth: 1 }}
-            aria-label="Daily challenge"
-          >
-            <div className="flex-1 min-w-0">
-              <p className="font-mono text-[10px] uppercase tracking-[0.3em] mb-1.5" style={{ color: "var(--acid)" }}>
-                Daily challenge
-              </p>
-              <h2 className="text-xl font-bold" style={{ color: "var(--fg)" }}>{daily.name}</h2>
-              <p className="font-mono text-xs mt-1" style={{ color: "var(--dim)" }}>
-                {daily.tag} · {daily.difficulty}
-                {dailyDone && (
-                  <span className="ml-2 inline-flex items-center gap-1" style={{ color: "var(--ok)" }}>
-                    <Check size={12} /> done today
-                  </span>
-                )}
-              </p>
-            </div>
-            <div className="flex items-center gap-3 flex-shrink-0">
-              <span className="font-mono text-xs flex items-center gap-1.5" style={{ color: "var(--dim)" }} aria-label={`New challenge in ${countdown}`}>
-                <Timer size={12} /> {countdown}
+          {/* Overall progress */}
+          <section className="panel p-4 flex flex-col gap-3" aria-label="Overall progress">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <span className="font-mono text-2xl font-bold" style={{ color: "var(--acid)" }}>
+                {overall.total ? Math.round(((overall.done + overall.attempted) / overall.total) * 100) : 0}%
               </span>
-              <button
-                type="button"
-                onClick={() => onLoadExample(daily)}
-                className="flex items-center gap-2 font-mono text-xs px-4 py-2.5 border rounded-lg font-bold transition-all hover:brightness-110"
-                style={{ background: "var(--acid)", borderColor: "var(--acid)", color: "var(--ink)" }}
-              >
-                {dailyDone ? "PRACTICE AGAIN" : "ANALYZE →"}
-              </button>
+              <span className="font-mono text-xs" style={{ color: "var(--ok)" }}>● {overall.done} done</span>
+              <span className="font-mono text-xs" style={{ color: "var(--signal)" }}>● {overall.attempted} attempted</span>
+              <span className="font-mono text-xs" style={{ color: "var(--dim)" }}>● {overall.todo} to do</span>
+              <span className="font-mono text-xs ml-auto" style={{ color: "var(--dim)" }}>
+                {overall.done + overall.attempted}/{overall.total}
+              </span>
+            </div>
+            <div
+              className="flex h-2.5 rounded-full overflow-hidden"
+              style={{ background: "var(--elevated)" }}
+              role="progressbar"
+              aria-valuenow={Math.round(donePct + attemptedPct)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Sheet progress"
+            >
+              <div style={{ width: `${donePct}%`, background: "var(--ok)" }} />
+              <div style={{ width: `${attemptedPct}%`, background: "var(--signal)" }} />
             </div>
           </section>
 
-          {/* Overall progress */}
-          <div className="panel p-4">
-            <div className="flex items-center justify-between mb-2">
-              <span className="font-mono text-xs uppercase tracking-widest" style={{ color: "var(--dim)" }}>
-                path progress
-              </span>
-              <span className="font-mono text-xs" style={{ color: "var(--fg)" }}>
-                {doneCount}/{EXAMPLES.length} · {overallPct}%
-              </span>
+          {/* Search + filters */}
+          <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
+            <div
+              className="flex-1 flex items-center gap-2 border px-3 py-2 rounded-lg"
+              style={{ borderColor: "var(--line)", background: "var(--surface)" }}
+            >
+              <Search size={13} style={{ color: "var(--dim)" }} />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search problems, topics, steps…"
+                className="flex-1 bg-transparent font-mono text-xs outline-none placeholder:text-dim"
+                style={{ color: "var(--fg)", caretColor: "var(--acid)" }}
+                aria-label="Search sheet problems"
+              />
             </div>
-            <div className="h-2 rounded-full overflow-hidden" style={{ background: "var(--elevated)" }} role="progressbar" aria-valuenow={overallPct} aria-valuemin={0} aria-valuemax={100} aria-label="Curriculum progress">
-              <div className="h-full transition-all" style={{ width: `${overallPct}%`, background: "var(--acid)" }} />
+            <div className="flex items-center gap-2 flex-shrink-0" role="group" aria-label="Filter by status">
+              {(["all", "todo", "attempted", "done"] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setStatusFilter(f)}
+                  aria-pressed={statusFilter === f}
+                  className="font-mono text-[11px] px-3 py-2 border rounded-lg transition-colors capitalize"
+                  style={filterBtn(statusFilter === f)}
+                >
+                  {f === "all" ? "All" : f === "todo" ? "To do" : f}
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* Curriculum */}
+          {/* Steps */}
           <div className="flex flex-col gap-3">
-            {CURRICULUM.map((stage, idx) => {
-              const examples = EXAMPLES.filter((e) => e.tag === stage.tag);
-              const done = examples.filter(isDone).length;
+            {STRIVER_STEPS.map((step) => {
+              const stepCounts = countProgress(
+                progress,
+                step.topics.flatMap((t) => t.questions.map((x) => x.id)),
+              );
+              const visibleTopics = step.topics
+                .map((topic) => ({
+                  topic,
+                  questions: topic.questions.filter((x) => {
+                    const ref = BY_ID.get(x.id);
+                    return ref ? matches(ref, topic.title, step.title) : false;
+                  }),
+                }))
+                .filter((g) => g.questions.length > 0);
+              if (filtering && visibleTopics.length === 0) return null;
+              const open = filtering || openSteps.has(step.no);
+              const stepPct = stepCounts.total
+                ? ((stepCounts.done + stepCounts.attempted) / stepCounts.total) * 100
+                : 0;
               return (
-                <section key={stage.tag} className="panel p-4" aria-label={stage.label}>
-                  <div className="flex items-start justify-between gap-3 mb-1">
-                    <div className="min-w-0">
-                      <h3 className="font-bold text-sm" style={{ color: "var(--fg)" }}>
-                        <span className="font-mono text-xs mr-2" style={{ color: "var(--acid)" }}>
-                          {String(idx + 1).padStart(2, "0")}
-                        </span>
-                        {stage.label}
-                      </h3>
-                      <p className="font-mono text-[11px] mt-0.5" style={{ color: "var(--dim)" }}>{stage.blurb}</p>
-                    </div>
-                    <span className="font-mono text-[11px] flex-shrink-0" style={{ color: "var(--dim)" }}>
-                      {done}/{examples.length}
+                <section key={step.id} className="panel overflow-hidden" aria-label={`Step ${step.no}: ${step.title}`}>
+                  <button
+                    type="button"
+                    onClick={() => toggleStep(step.no)}
+                    aria-expanded={open}
+                    className="w-full flex items-center gap-3 px-4 py-3 text-left"
+                  >
+                    <span className="font-mono text-[10px] uppercase tracking-[0.25em] flex-shrink-0" style={{ color: "var(--acid)" }}>
+                      Step {step.no}
                     </span>
-                  </div>
-                  <div className="flex flex-wrap gap-2 mt-3">
-                    {examples.map((ex) => {
-                      const doneEx = isDone(ex);
-                      return (
-                        <button
-                          key={ex.name}
-                          type="button"
-                          onClick={() => onLoadExample(ex)}
-                          className="flex items-center gap-2 font-mono text-xs px-3 py-1.5 border rounded-lg transition-colors hover:border-line-strong"
-                          style={{
-                            borderColor: doneEx ? "var(--ok)" : "var(--line)",
-                            color: doneEx ? "var(--ok)" : "var(--fg)",
-                            background: "var(--surface)",
-                          }}
-                          aria-label={`Analyze ${ex.name}${doneEx ? " (completed)" : ""}`}
-                        >
-                          {doneEx ? <Check size={12} /> : <ArrowRight size={12} style={{ color: "var(--dim)" }} />}
-                          {ex.name}
-                          <span style={{ color: "var(--dim)" }}>· {ex.difficulty}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                    <span className="font-bold text-sm flex-1 min-w-0 truncate" style={{ color: "var(--fg)" }}>
+                      {step.title}
+                    </span>
+                    <span className="hidden md:block w-28 h-1.5 rounded-full overflow-hidden flex-shrink-0" style={{ background: "var(--elevated)" }}>
+                      <span className="block h-full" style={{ width: `${stepPct}%`, background: "var(--acid)" }} />
+                    </span>
+                    <span className="font-mono text-[11px] flex-shrink-0" style={{ color: "var(--dim)" }}>
+                      {stepCounts.done + stepCounts.attempted}/{stepCounts.total}
+                    </span>
+                    <ChevronDown
+                      size={15}
+                      className="flex-shrink-0 transition-transform"
+                      style={{ color: "var(--dim)", transform: open ? "rotate(180deg)" : undefined }}
+                    />
+                  </button>
+
+                  {open && (
+                    <div className="border-t" style={{ borderColor: "var(--line)" }}>
+                      {visibleTopics.map(({ topic, questions }) => (
+                        <div key={topic.id}>
+                          <p className="px-4 pt-3 pb-1 font-mono text-[10px] uppercase tracking-[0.25em]" style={{ color: "var(--dim)" }}>
+                            {topic.title}
+                            <span className="ml-2 normal-case tracking-normal">{questions.length}</span>
+                          </p>
+                          <div>
+                            {questions.map((question) => {
+                              const ref = BY_ID.get(question.id);
+                              const status = statusOf(question.id);
+                              return (
+                                <div
+                                  key={question.id}
+                                  className="flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-2 border-t first:border-t-0"
+                                  style={{ borderColor: "color-mix(in srgb, var(--line) 55%, transparent)" }}
+                                >
+                                  <span className="font-mono text-[11px] w-7 flex-shrink-0 text-right" style={{ color: "var(--dim)" }}>
+                                    {ref ? ref.index + 1 : ""}
+                                  </span>
+                                  <StriverStatusRadio
+                                    questionId={question.id}
+                                    value={status}
+                                    onChange={(s) => setStatus(question.id, s)}
+                                    size="sm"
+                                  />
+                                  <Link
+                                    href={`/learn/${question.id}`}
+                                    className="flex-1 min-w-0 group flex items-center gap-1.5"
+                                    aria-label={`Open solution: ${question.title}`}
+                                  >
+                                    <span
+                                      className="text-sm truncate group-hover:underline"
+                                      style={{
+                                        color: status === "done" ? "var(--dim)" : "var(--fg)",
+                                        textDecoration: status === "done" ? "line-through" : undefined,
+                                      }}
+                                    >
+                                      {question.title}
+                                    </span>
+                                    <ChevronRight size={13} className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" style={{ color: "var(--dim)" }} />
+                                  </Link>
+                                  {question.difficulty && (
+                                    <span className="hidden sm:inline-flex items-center gap-1.5 font-mono text-[10px] flex-shrink-0" style={{ color: "var(--dim)" }}>
+                                      <span className="w-1.5 h-1.5 rounded-full" style={{ background: DIFF_COLOR[question.difficulty] }} />
+                                      {question.difficulty}
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </section>
               );
             })}
+            {filtering && (
+              <p className="font-mono text-xs text-center py-4" style={{ color: "var(--dim)" }}>
+                No questions match this filter.
+              </p>
+            )}
           </div>
 
-          {/* Lab teaser */}
-          <button
-            type="button"
-            onClick={() => navigate("/lab")}
-            className="panel p-4 flex items-center gap-3 text-left transition-colors hover:border-line-strong"
-            aria-label="Open the complexity lab"
-          >
-            <FlaskConical size={18} style={{ color: "var(--acid)" }} />
-            <span className="flex-1 min-w-0">
-              <span className="block font-bold text-sm" style={{ color: "var(--fg)" }}>Complexity Lab</span>
-              <span className="block font-mono text-[11px] mt-0.5" style={{ color: "var(--dim)" }}>
-                Measure real growth curves for brute vs optimal — Python and Java.
-              </span>
-            </span>
-            <ArrowRight size={14} style={{ color: "var(--dim)" }} />
-          </button>
+          <p className="font-mono text-[11px] leading-relaxed" style={{ color: "var(--dim)" }}>
+            Sheet structure and reference C++ solutions via the{" "}
+            <a
+              href="https://github.com/IbrahimBagwan1/Strivers-A2Z-DSA-Sheet"
+              target="_blank"
+              rel="noreferrer"
+              className="underline"
+              style={{ color: "var(--acid)" }}
+            >
+              Strivers-A2Z-DSA-Sheet repository
+            </a>{" "}
+            · Official sheet:{" "}
+            <a
+              href="https://takeuforward.org/strivers-a2z-dsa-course/strivers-a2z-dsa-course-sheet-2"
+              target="_blank"
+              rel="noreferrer"
+              className="underline"
+              style={{ color: "var(--acid)" }}
+            >
+              takeUforward
+            </a>
+            . Progress is saved in your browser.
+          </p>
         </div>
       </main>
     </div>

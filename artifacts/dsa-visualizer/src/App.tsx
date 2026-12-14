@@ -4,7 +4,6 @@ import { MotionConfig } from "framer-motion";
 import { Toaster } from "sonner";
 import type { AnalysisResult } from "@/lib/ai/types";
 import { AnalyzePage, type ExampleDef } from "@/pages/AnalyzePage";
-import { LearnPage } from "@/pages/LearnPage";
 import { VisualizerPage, type Approach } from "@/pages/VisualizerPage";
 import { useHistory } from "@/hooks/useHistory";
 import { computeStats } from "@/hooks/useStats";
@@ -19,6 +18,14 @@ const CompilerPage = lazy(() =>
 // Lazy: recharts stays out of the main bundle until the lab opens.
 const LabPage = lazy(() =>
   import("./pages/LabPage").then((m) => ({ default: m.LabPage })),
+);
+// Lazy: the 402-question sheet data + Java/C++ solutions stay out of the
+// main bundle until the Learn section opens.
+const LearnPage = lazy(() =>
+  import("./pages/LearnPage").then((m) => ({ default: m.LearnPage })),
+);
+const SolutionPage = lazy(() =>
+  import("./pages/SolutionPage").then((m) => ({ default: m.SolutionPage })),
 );
 
 function NotFound() {
@@ -146,7 +153,37 @@ function App() {
           />
           <Route
             path="/learn"
-            component={() => <LearnPage onLoadExample={loadExample} />}
+            component={() => (
+              <Suspense
+                fallback={
+                  <div
+                    className="min-h-screen flex items-center justify-center font-mono text-xs"
+                    style={{ background: "var(--ink)", color: "var(--dim)" }}
+                  >
+                    loading sheet…
+                  </div>
+                }
+              >
+                <LearnPage />
+              </Suspense>
+            )}
+          />
+          <Route
+            path="/learn/:id"
+            component={() => (
+              <Suspense
+                fallback={
+                  <div
+                    className="min-h-screen flex items-center justify-center font-mono text-xs"
+                    style={{ background: "var(--ink)", color: "var(--dim)" }}
+                  >
+                    loading solution…
+                  </div>
+                }
+              >
+                <SolutionPage onLoadExample={loadExample} />
+              </Suspense>
+            )}
           />
           <Route
             path="/lab"

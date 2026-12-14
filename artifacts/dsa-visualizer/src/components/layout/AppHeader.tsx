@@ -94,7 +94,7 @@ export function AppHeader({ streak, title, right }: Props) {
 
   const analyzeActive = location === "/" || location === "/visualize";
   const compilerActive = location === "/compiler";
-  const learnActive = location === "/learn";
+  const learnActive = location.startsWith("/learn");
   const labActive = location === "/lab";
 
   return (
