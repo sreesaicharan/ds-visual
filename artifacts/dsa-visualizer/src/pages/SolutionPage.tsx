@@ -28,6 +28,7 @@ import {
   findStriverQuestion,
 } from "../data/striverSheet";
 import { STRIVER_JAVA_SOLUTIONS } from "../data/striverJavaSolutions";
+import { buildSheetProblemText } from "@/lib/sheetExamples";
 import { STRIVER_CPP_SOLUTIONS } from "../data/striverCppSolutions";
 import { EXAMPLES, type ExampleDef } from "./AnalyzePage";
 
@@ -154,7 +155,7 @@ export function SolutionPage({ onLoadExample }: Props) {
   );
   const statementText = exampleMatch
     ? exampleMatch.text
-    : `${q.title} — a ${q.topicTitle} problem from “${q.stepTitle}”. Open the LeetCode/GFG links below for the full statement, constraints, and examples, then implement it in Java.`;
+    : `${buildSheetProblemText(q, javaCode)}\n\nOpen the LeetCode/GFG links below for constraints and examples, then implement it in Java.`;
 
   async function getHint() {
     if (hintBusy || hints.length >= 3) return;

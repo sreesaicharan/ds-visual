@@ -6,6 +6,7 @@ import {
   Loader2, AlertCircle, ArrowRight, Trash2,
   Clock, Search, Shuffle, Link2, X, Zap, Trophy,
   Grid3x3, Hash, ArrowLeftRight, GitBranch, Network, Layers, Table2, TrendingUp,
+  BookOpen, CalendarDays, Triangle,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { analyzeProblem } from "@/lib/ai/client";
@@ -14,6 +15,13 @@ import type { AnalysisResult } from "@/lib/ai/types";
 import { AnalysisError } from "@/lib/ai/types";
 import type { HistoryEntry } from "@/hooks/useHistory";
 import { computeStats } from "@/hooks/useStats";
+import {
+  STRIVER_QUESTIONS,
+  STRIVER_STEPS,
+  STRIVER_TOTAL,
+  type StriverQuestionRef,
+} from "@/data/striverSheet";
+import { buildSheetProblemText, dailySheetQuestion } from "@/lib/sheetExamples";
 import { HeroVisual } from "@/components/HeroVisual";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { TracePanel } from "@/components/TracePanel";
@@ -45,9 +53,38 @@ export const EXAMPLES: ExampleDef[] = [
   { name: "Binary Search", tag: "Binary Search", difficulty: "Easy", text: "Binary Search\n\nGiven a sorted array of integers, return the index of the target, or -1 if not found.\n\nExample:\nInput: nums = [-1,0,3,5,9,12], target = 9\nOutput: 4" },
   { name: "Climbing Stairs", tag: "Dynamic Programming", difficulty: "Easy", text: "Climbing Stairs\n\nYou can climb 1 or 2 steps at a time. How many distinct ways can you climb n steps?\n\nExample:\nInput: n = 3\nOutput: 3" },
   { name: "Coin Change", tag: "Dynamic Programming", difficulty: "Medium", text: "Coin Change\n\nReturn the fewest number of coins that make up the given amount, or -1 if impossible.\n\nExample:\nInput: coins = [1,5,11], amount = 15\nOutput: 3" },
+  { name: "Max Subarray Sum", tag: "Array", difficulty: "Medium", text: "Max Subarray Sum\n\nGiven an integer array nums, find the subarray with the largest sum and return its sum.\n\nExample:\nInput: nums = [-2,1,-3,4,-1,2,1,-5,4]\nOutput: 6" },
+  { name: "Maximum Product Subarray", tag: "Array", difficulty: "Medium", text: "Maximum Product Subarray\n\nGiven an integer array nums, find a subarray that has the largest product and return that product.\n\nExample:\nInput: nums = [2,3,-2,4]\nOutput: 6" },
+  { name: "Merge Intervals", tag: "Array", difficulty: "Medium", text: "Merge Intervals\n\nMerge all overlapping intervals and return the merged intervals.\n\nExample:\nInput: intervals = [[1,3],[2,6],[8,10],[15,18]]\nOutput: [[1,6],[8,10],[15,18]]" },
+  { name: "Majority Element", tag: "Array", difficulty: "Easy", text: "Majority Element\n\nGiven an array nums, return the element that appears more than n/2 times.\n\nExample:\nInput: nums = [2,2,1,1,1,2,2]\nOutput: 2" },
+  { name: "Next Permutation", tag: "Array", difficulty: "Medium", text: "Next Permutation\n\nRearrange nums into the lexicographically next greater permutation. If no such permutation exists, wrap to the lowest (sorted ascending).\n\nExample:\nInput: nums = [1,2,3]\nOutput: [1,3,2]" },
+  { name: "Trapping Rain Water", tag: "Array", difficulty: "Hard", text: "Trapping Rain Water\n\nGiven n non-negative integers representing an elevation map, compute how much water it can trap.\n\nExample:\nInput: height = [0,1,0,2,1,0,1,3,2,1,2,1]\nOutput: 6" },
+  { name: "Rotate Image", tag: "Matrix", difficulty: "Medium", text: "Rotate Image\n\nRotate the n x n matrix by 90 degrees clockwise in place.\n\nExample:\nInput: matrix = [[1,2,3],[4,5,6],[7,8,9]]\nOutput: [[7,4,1],[8,5,2],[9,6,3]]" },
+  { name: "Set Matrix Zero", tag: "Matrix", difficulty: "Medium", text: "Set Matrix Zero\n\nIf an element is 0, set its entire row and column to 0.\n\nExample:\nInput: matrix = [[1,1,1],[1,0,1],[1,1,1]]\nOutput: [[1,0,1],[0,0,0],[1,0,1]]" },
+  { name: "Print Matrix Spiral Order", tag: "Matrix", difficulty: "Medium", text: "Print Matrix Spiral Order\n\nGiven an m x n matrix, return all elements in spiral order.\n\nExample:\nInput: matrix = [[1,2,3],[4,5,6],[7,8,9]]\nOutput: [1,2,3,6,9,8,7,4,5]" },
+  { name: "Middle Linked List", tag: "Linked List", difficulty: "Medium", text: "Middle Linked List\n\nGiven the head of a singly linked list, return the middle node. If there are two middle nodes, return the second one.\n\nExample:\nInput: head = [1,2,3,4,5]\nOutput: [3,4,5]" },
+  { name: "Remove Nth Node From Endlist", tag: "Linked List", difficulty: "Medium", text: "Remove Nth Node From Endlist\n\nGiven the head of a linked list, remove the nth node from the end and return the head.\n\nExample:\nInput: head = [1,2,3,4,5], n = 2\nOutput: [1,2,3,5]" },
+  { name: "Merge K Sorted List", tag: "Linked List", difficulty: "Hard", text: "Merge K Sorted List\n\nMerge k sorted linked lists into one sorted list.\n\nExample:\nInput: lists = [[1,4,5],[1,3,4],[2,6]]\nOutput: [1,1,2,3,4,4,5,6]" },
+  { name: "Diameter Binary Tree", tag: "Tree", difficulty: "Medium", text: "Diameter Binary Tree\n\nReturn the length of the diameter of a binary tree (longest path between any two nodes).\n\nExample:\nInput: root = [1,2,3,4,5]\nOutput: 3" },
+  { name: "Level Order Traversal", tag: "Tree", difficulty: "Medium", text: "Level Order Traversal\n\nReturn the level order traversal of a binary tree's node values, level by level.\n\nExample:\nInput: root = [3,9,20,null,null,15,7]\nOutput: [[3],[9,20],[15,7]]" },
+  { name: "Balanced Binary Tree", tag: "Tree", difficulty: "Medium", text: "Balanced Binary Tree\n\nDetermine whether a binary tree is height-balanced (left/right subtree heights differ by at most 1 at every node).\n\nExample:\nInput: root = [3,9,20,null,null,15,7]\nOutput: true" },
+  { name: "Course Scheduler", tag: "Graph", difficulty: "Medium", text: "Course Scheduler\n\nGiven numCourses and prerequisites, return true if it is possible to finish all courses.\n\nExample:\nInput: numCourses = 2, prerequisites = [[1,0]]\nOutput: true" },
+  { name: "Dijkstra", tag: "Graph", difficulty: "Medium", text: "Dijkstra\n\nGiven a weighted directed graph with n nodes and edges [u,v,w], return the shortest distance from source 0 to every node.\n\nExample:\nInput: n = 4, edges = [[0,1,2],[0,2,5],[1,2,1],[1,3,3],[2,3,2]]\nOutput: [0,2,3,5]" },
+  { name: "Largest Rectangle Histogram", tag: "Stack", difficulty: "Hard", text: "Largest Rectangle Histogram\n\nGiven heights of histogram bars, return the area of the largest rectangle in the histogram.\n\nExample:\nInput: heights = [2,1,5,6,2,3]\nOutput: 10" },
+  { name: "Next Greater Element", tag: "Stack", difficulty: "Medium", text: "Next Greater Element\n\nFor each number, find the next greater element to its right; use -1 if none exists.\n\nExample:\nInput: nums = [4,5,2,25]\nOutput: [5,25,25,-1]" },
+  { name: "Search Rotated Sorted Array", tag: "Binary Search", difficulty: "Medium", text: "Search Rotated Sorted Array\n\nA sorted array was rotated at an unknown pivot. Return the index of target, or -1 if absent.\n\nExample:\nInput: nums = [4,5,6,7,0,1,2], target = 0\nOutput: 4" },
+  { name: "Search 2D Matrix", tag: "Binary Search", difficulty: "Medium", text: "Search 2D Matrix\n\nEach row is sorted ascending, and each row's first element is greater than the previous row's last. Return true if target exists.\n\nExample:\nInput: matrix = [[1,3,5,7],[10,11,16,20],[23,30,34,60]], target = 3\nOutput: true" },
+  { name: "KoKo Eating Bananas", tag: "Binary Search", difficulty: "Medium", text: "KoKo Eating Bananas\n\nKoko eats one pile per hour at speed k bananas/hour (a partial hour finishes the pile). Return the minimum k to finish all piles within h hours.\n\nExample:\nInput: piles = [3,6,7,11], h = 8\nOutput: 4" },
+  { name: "House Robber", tag: "Dynamic Programming", difficulty: "Medium", text: "House Robber\n\nRob houses along a street, but never two adjacent ones. Return the maximum amount you can rob.\n\nExample:\nInput: nums = [2,7,9,3,1]\nOutput: 12" },
+  { name: "Longest Increasing Subsequence", tag: "Dynamic Programming", difficulty: "Medium", text: "Longest Increasing Subsequence\n\nReturn the length of the longest strictly increasing subsequence.\n\nExample:\nInput: nums = [10,9,2,5,3,7,101,18]\nOutput: 4" },
+  { name: "Longest Palindromic Substring", tag: "Dynamic Programming", difficulty: "Medium", text: "Longest Palindromic Substring\n\nGiven a string s, return the longest palindromic substring.\n\nExample:\nInput: s = \"babad\"\nOutput: \"bab\"" },
+  { name: "Longest Substring Without Repeating characters", tag: "HashMap", difficulty: "Medium", text: "Longest Substring Without Repeating characters\n\nFind the length of the longest substring without repeating characters.\n\nExample:\nInput: s = \"abcabcbb\"\nOutput: 3" },
+  { name: "Find Kth Largest", tag: "Heap", difficulty: "Medium", text: "Find Kth Largest\n\nGiven an integer array and integer k, return the kth largest element.\n\nExample:\nInput: nums = [3,2,1,5,6,4], k = 2\nOutput: 5" },
+  { name: "Top K Frequent", tag: "Heap", difficulty: "Medium", text: "Top K Frequent\n\nGiven an integer array and integer k, return the k most frequent elements (any order).\n\nExample:\nInput: nums = [1,1,1,2,2,3], k = 2\nOutput: [1,2]" },
 ];
 
 const ALL_TAGS = ["All", ...Array.from(new Set(EXAMPLES.map((e) => e.tag)))];
+const STEP_NO_BY_ID = new Map(STRIVER_STEPS.map((s) => [s.id, s.no]));
 const ALL_DIFFS = ["All", "Easy", "Medium", "Hard"] as const;
 
 const DIFF_DOT: Record<string, string> = {
@@ -67,6 +104,7 @@ const TAG_ICON: Record<string, LucideIcon> = {
   Matrix: Table2,
   "Binary Search": Search,
   "Dynamic Programming": TrendingUp,
+  Heap: Triangle,
 };
 
 /** Cosmetic stages shown on the button while the real request is pending. */
@@ -128,6 +166,8 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
   const [search, setSearch] = useState("");
   const [filterDiff, setFilterDiff] = useState<string>("All");
   const [filterTag, setFilterTag] = useState<string>("All");
+  const [bankSource, setBankSource] = useState<"curated" | "sheet">("curated");
+  const [filterStep, setFilterStep] = useState<string>("All");
   const [stage, setStage] = useState(0);
   const [online, setOnline] = useState(() => navigator.onLine);
   const [retrySecs, setRetrySecs] = useState(0);
@@ -194,6 +234,20 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
       return matchSearch && matchDiff && matchTag;
     });
   }, [search, filterDiff, filterTag]);
+
+  const filteredSheetQuestions = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return STRIVER_QUESTIONS.filter((item) => {
+      const matchSearch =
+        !q ||
+        item.title.toLowerCase().includes(q) ||
+        item.topicTitle.toLowerCase().includes(q) ||
+        item.stepTitle.toLowerCase().includes(q);
+      const matchDiff = filterDiff === "All" || item.difficulty === filterDiff;
+      const matchStep = filterStep === "All" || item.stepId === filterStep;
+      return matchSearch && matchDiff && matchStep;
+    });
+  }, [search, filterDiff, filterStep]);
 
   async function handleAnalyze() {
     if (!problemText.trim() || loading) return;
@@ -282,8 +336,33 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
     setTimeout(() => textareaRef.current?.focus(), 80);
   }
 
+  /** Load a sheet question as a dynamic example (text generated on the fly). */
+  async function loadSheetQuestion(q: StriverQuestionRef) {
+    setActiveExample(q.title);
+    setInputMode("text");
+    setProblemText(buildSheetProblemText(q));
+    setTimeout(() => textareaRef.current?.focus(), 80);
+    try {
+      const { STRIVER_JAVA_SOLUTIONS } = await import("@/data/striverJavaSolutions");
+      const code = STRIVER_JAVA_SOLUTIONS[q.id];
+      if (code) setProblemText(buildSheetProblemText(q, code));
+    } catch {
+      // Signature enrichment is best-effort; the plain text already loaded.
+    }
+  }
+
   function loadRandom() {
+    if (bankSource === "sheet") {
+      const pool = filteredSheetQuestions.length > 0 ? filteredSheetQuestions : STRIVER_QUESTIONS;
+      void loadSheetQuestion(pool[Math.floor(Math.random() * pool.length)]);
+      return;
+    }
     loadExample(EXAMPLES[Math.floor(Math.random() * EXAMPLES.length)]);
+  }
+
+  function loadDaily() {
+    const q = dailySheetQuestion(STRIVER_QUESTIONS);
+    if (q) void loadSheetQuestion(q);
   }
 
   const canAnalyze = !!problemText.trim() && !loading && online && retrySecs === 0;
@@ -552,13 +631,58 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
                 className="font-mono text-[10px] border px-1.5 py-px rounded"
                 style={{ borderColor: "var(--line-strong)", color: "var(--dim)" }}
               >
-                {filteredExamples.length}/{EXAMPLES.length}
+                {bankSource === "sheet"
+                  ? `${filteredSheetQuestions.length}/${STRIVER_TOTAL}`
+                  : `${filteredExamples.length}/${EXAMPLES.length}`}
               </span>
+              <div className="flex items-center gap-1 ml-1" role="tablist" aria-label="Example source">
+                <button
+                  role="tab"
+                  aria-selected={bankSource === "curated"}
+                  onClick={() => setBankSource("curated")}
+                  className="flex items-center gap-1 font-mono text-[11px] border px-2 py-1 rounded-lg transition-colors"
+                  style={{
+                    background: bankSource === "curated" ? "var(--acid)" : "transparent",
+                    borderColor: bankSource === "curated" ? "var(--acid)" : "var(--line)",
+                    color: bankSource === "curated" ? "var(--ink)" : "var(--dim)",
+                    fontWeight: bankSource === "curated" ? 700 : 400,
+                  }}
+                  title="Hand-written example bank"
+                >
+                  <Layers size={10} />
+                  Examples
+                </button>
+                <button
+                  role="tab"
+                  aria-selected={bankSource === "sheet"}
+                  onClick={() => setBankSource("sheet")}
+                  className="flex items-center gap-1 font-mono text-[11px] border px-2 py-1 rounded-lg transition-colors"
+                  style={{
+                    background: bankSource === "sheet" ? "var(--acid)" : "transparent",
+                    borderColor: bankSource === "sheet" ? "var(--acid)" : "var(--line)",
+                    color: bankSource === "sheet" ? "var(--ink)" : "var(--dim)",
+                    fontWeight: bankSource === "sheet" ? 700 : 400,
+                  }}
+                  title="All 402 Striver A2Z sheet questions — dynamically generated problem text"
+                >
+                  <BookOpen size={10} />
+                  Striver sheet
+                </button>
+              </div>
               <button
-                onClick={loadRandom}
+                onClick={loadDaily}
                 className="flex items-center gap-1 font-mono text-[11px] border px-2 py-1 ml-auto rounded-lg transition-colors hover:border-line-strong"
                 style={{ borderColor: "var(--line)", color: "var(--dim)" }}
-                title="Load a random problem"
+                title="Today's sheet problem (same for everyone today)"
+              >
+                <CalendarDays size={10} />
+                DAILY
+              </button>
+              <button
+                onClick={loadRandom}
+                className="flex items-center gap-1 font-mono text-[11px] border px-2 py-1 rounded-lg transition-colors hover:border-line-strong"
+                style={{ borderColor: "var(--line)", color: "var(--dim)" }}
+                title={bankSource === "sheet" ? "Load a random sheet problem" : "Load a random problem"}
               >
                 <Shuffle size={10} />
                 RANDOM
@@ -576,7 +700,7 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="search problems..."
+                  placeholder={bankSource === "sheet" ? "search 402 sheet problems..." : "search problems..."}
                   className="flex-1 bg-transparent text-sm outline-none placeholder:text-dim min-w-0"
                   style={{ color: "var(--fg)", caretColor: "var(--acid)" }}
                 />
@@ -614,29 +738,139 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
 
               <span className="shrink-0 w-px h-4 mx-1.5" style={{ background: "var(--line-strong)" }} />
 
-              <span
-                className="font-mono text-[10px] uppercase tracking-wider shrink-0 mr-0.5"
-                style={{ color: "var(--dim)" }}
-              >
-                topic
-              </span>
-              {ALL_TAGS.map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setFilterTag(t)}
-                  className="shrink-0 font-mono text-[11px] px-2.5 py-1 border rounded-lg transition-colors"
-                  style={{
-                    background: filterTag === t ? "var(--acid)" : "transparent",
-                    borderColor: filterTag === t ? "var(--acid)" : "var(--line)",
-                    color: filterTag === t ? "var(--ink)" : "var(--dim)",
-                    fontWeight: filterTag === t ? 700 : 400,
-                  }}
-                >
-                  {t}
-                </button>
-              ))}
+              {bankSource === "sheet" ? (
+                <>
+                  <span
+                    className="font-mono text-[10px] uppercase tracking-wider shrink-0 mr-0.5"
+                    style={{ color: "var(--dim)" }}
+                  >
+                    step
+                  </span>
+                  <button
+                    onClick={() => setFilterStep("All")}
+                    className="shrink-0 font-mono text-[11px] px-2.5 py-1 border rounded-lg transition-colors"
+                    style={{
+                      background: filterStep === "All" ? "var(--acid)" : "transparent",
+                      borderColor: filterStep === "All" ? "var(--acid)" : "var(--line)",
+                      color: filterStep === "All" ? "var(--ink)" : "var(--dim)",
+                      fontWeight: filterStep === "All" ? 700 : 400,
+                    }}
+                  >
+                    All
+                  </button>
+                  {STRIVER_STEPS.map((s) => (
+                    <button
+                      key={s.id}
+                      onClick={() => setFilterStep(s.id)}
+                      title={`Step ${s.no}: ${s.title}`}
+                      className="shrink-0 font-mono text-[11px] px-2.5 py-1 border rounded-lg transition-colors"
+                      style={{
+                        background: filterStep === s.id ? "var(--acid)" : "transparent",
+                        borderColor: filterStep === s.id ? "var(--acid)" : "var(--line)",
+                        color: filterStep === s.id ? "var(--ink)" : "var(--dim)",
+                        fontWeight: filterStep === s.id ? 700 : 400,
+                      }}
+                    >
+                      {s.no}
+                    </button>
+                  ))}
+                </>
+              ) : (
+                <>
+                  <span
+                    className="font-mono text-[10px] uppercase tracking-wider shrink-0 mr-0.5"
+                    style={{ color: "var(--dim)" }}
+                  >
+                    topic
+                  </span>
+                  {ALL_TAGS.map((t) => (
+                    <button
+                      key={t}
+                      onClick={() => setFilterTag(t)}
+                      className="shrink-0 font-mono text-[11px] px-2.5 py-1 border rounded-lg transition-colors"
+                      style={{
+                        background: filterTag === t ? "var(--acid)" : "transparent",
+                        borderColor: filterTag === t ? "var(--acid)" : "var(--line)",
+                        color: filterTag === t ? "var(--ink)" : "var(--dim)",
+                        fontWeight: filterTag === t ? 700 : 400,
+                      }}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </>
+              )}
             </div>
 
+            {bankSource === "sheet" ? (
+              <div className="px-3 sm:px-4 py-3">
+                {filteredSheetQuestions.length === 0 ? (
+                  <p className="font-mono text-xs py-3" style={{ color: "var(--dim)" }}>
+                    no matches — try clearing the search, difficulty, or step filter
+                  </p>
+                ) : (
+                  <>
+                    <div className="max-h-64 overflow-y-auto pr-1 flex flex-col gap-1">
+                      {filteredSheetQuestions.slice(0, 150).map((q) => {
+                        const isActive = activeExample === q.title;
+                        return (
+                          <button
+                            key={q.id}
+                            onClick={() => void loadSheetQuestion(q)}
+                            className="flex items-center gap-2.5 border px-2.5 py-1.5 text-left text-xs rounded-lg transition-colors"
+                            style={{
+                              background: isActive ? "var(--acid)" : "var(--elevated)",
+                              borderColor: isActive ? "var(--acid)" : "var(--line)",
+                              color: isActive ? "var(--ink)" : "var(--fg)",
+                              fontWeight: isActive ? 700 : 500,
+                            }}
+                          >
+                            <span
+                              className="font-mono text-[10px] shrink-0 w-7 text-right"
+                              style={{ color: isActive ? "var(--ink)" : "var(--dim)" }}
+                            >
+                              {q.index + 1}
+                            </span>
+                            {q.difficulty ? (
+                              <span
+                                className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                                style={{ background: isActive ? "var(--ink)" : DIFF_DOT[q.difficulty] }}
+                                title={q.difficulty}
+                              />
+                            ) : (
+                              <span className="w-1.5 flex-shrink-0" />
+                            )}
+                            <span className="flex-1 min-w-0 truncate">{q.title}</span>
+                            <span
+                              className="hidden md:inline text-[10px] font-mono shrink-0"
+                              style={{ color: isActive ? "var(--ink)" : "var(--dim)" }}
+                            >
+                              {q.topicTitle}
+                            </span>
+                            <span
+                              className="text-[10px] font-mono shrink-0"
+                              style={{ color: isActive ? "var(--ink)" : "var(--dim)" }}
+                              title={`Step ${STEP_NO_BY_ID.get(q.stepId) ?? ""}: ${q.stepTitle}`}
+                            >
+                              S{STEP_NO_BY_ID.get(q.stepId) ?? "?"}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {filteredSheetQuestions.length > 150 && (
+                      <p className="font-mono text-[10px] mt-2" style={{ color: "var(--dim)" }}>
+                        showing first 150 of {filteredSheetQuestions.length} — refine your search
+                      </p>
+                    )}
+                    <p className="font-mono text-[10px] mt-2" style={{ color: "var(--dim)" }}>
+                      click loads a generated problem statement (title + topic + our Java solution signature)
+                    </p>
+                  </>
+                )}
+              </div>
+            ) : (
+              <>
             {/* Chips (right-edge fade hints that the row scrolls) */}
             <div className="relative">
               <div className="flex gap-2 px-3 sm:px-4 py-3 overflow-x-auto no-scrollbar">
@@ -685,6 +919,8 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
                 aria-hidden="true"
               />
             </div>
+              </>
+            )}
           </div>
 
           {/* ── Stats + XP ─────────────────────────────────── */}
