@@ -28,6 +28,7 @@ import { StepControls } from "@/components/StepControls";
 import { MetadataPanel } from "@/components/MetadataPanel";
 import { StepChat } from "@/components/StepChat";
 import { CompareDialog } from "../components/CompareDialog";
+import { CallStackPanel } from "@/components/CallStackPanel";
 import { analyzeAlt } from "../lib/ai/client";
 import { toast } from "sonner";
 import { parseBigO, SEVERITY_COLORS } from "../lib/bigO";
@@ -96,6 +97,9 @@ function CanvasContents({ stateObj }: { stateObj: StepState }) {
           )}
           {(stateObj.queues?.length ?? 0) > 0 && (
             <div className="flex flex-col gap-4">{stateObj.queues.map((q, i) => <QueueVisualizer key={`queue-${q.name}-${i}`} queueState={q} />)}</div>
+          )}
+          {(stateObj.callStack?.length ?? 0) >= 2 && (
+            <CallStackPanel frames={stateObj.callStack ?? []} />
           )}
         </div>
     </div>

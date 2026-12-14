@@ -16,6 +16,7 @@ import type { HistoryEntry } from "@/hooks/useHistory";
 import { computeStats } from "@/hooks/useStats";
 import { HeroVisual } from "@/components/HeroVisual";
 import { AppHeader } from "@/components/layout/AppHeader";
+import { TracePanel } from "@/components/TracePanel";
 
 export interface ExampleDef {
   name: string;
@@ -96,7 +97,7 @@ function describeAnalyzeError(err: unknown): string {
   return err.message;
 }
 
-type InputMode = "text" | "url";
+type InputMode = "text" | "url" | "trace";
 
 interface Props {
   onResult: (
@@ -110,9 +111,11 @@ interface Props {
   history: HistoryEntry[];
   addToHistory: (result: AnalysisResult, problemText: string) => string;
   removeFromHistory: (id: string) => void;
+  /** Example text seeded from the command palette / Learn page. */
+  seedText?: { text: string; ts: number } | null;
 }
 
-export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory }: Props) {
+export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory, seedText }: Props) {
   const [, setLocation] = useLocation();
   const [problemText, setProblemText] = useState("");
   const [inputMode, setInputMode] = useState<InputMode>("text");
@@ -240,6 +243,21 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
     }
   }
 
+  // Seed the TEXT tab when an example is picked elsewhere (palette / Learn).
+  useEffect(() => {
+    if (seedText) {
+      setProblemText(seedText.text);
+      setInputMode("text");
+      setActiveExample(null);
+    }
+  }, [seedText]);
+
+  function handleTracedResult(result: AnalysisResult, historyText: string) {
+    const entryId = addToHistory(result, historyText);
+    onResult(result, { entryId, problemText: historyText });
+    setLocation("/visualize");
+  }
+
   async function handleExtractUrl() {
     if (!urlInput.trim() || extracting) return;
     setExtracting(true);
@@ -352,7 +370,19 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
                 <Link2 size={10} />
                 URL
               </button>
-              {problemText.trim() && (
+              <button
+                onClick={() => setInputMode("trace")}
+                className="font-mono text-xs px-4 py-2 transition-colors border-r"
+                style={{
+                  background: inputMode === "trace" ? "var(--acid)" : "transparent",
+                  color: inputMode === "trace" ? "var(--ink)" : "var(--dim)",
+                  fontWeight: inputMode === "trace" ? 700 : 400,
+                  borderColor: "var(--line)",
+                }}
+              >
+                TRACE
+              </button>
+              {problemText.trim() && inputMode === "text" && (
                 <span className="ml-auto pr-3 font-mono text-[10px]" style={{ color: "var(--dim)" }}>
                   {problemText.length} chars
                 </span>
@@ -410,6 +440,11 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
               </div>
             )}
 
+            {/* Trace mode (real execution — Python settrace / Java interpreter) */}
+            {inputMode === "trace" && <TracePanel onTraced={handleTracedResult} />}
+
+            {inputMode !== "trace" && (
+            <>
             {/* Text textarea */}
             <div style={{ background: "var(--ink)" }}>
               <div className="flex">
@@ -483,6 +518,8 @@ export function AnalyzePage({ onResult, history, addToHistory, removeFromHistory
                 </button>
               </div>
             </div>
+            </>
+            )}
           </div>
 
           {/* ── Error ─────────────────────────────────────── */}

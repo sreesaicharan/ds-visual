@@ -232,6 +232,14 @@ const stepStateSchema = z.object({
   stacks: z.any().transform(objArray).pipe(z.array(stackStateSchema)),
   queues: z.any().transform(objArray).pipe(z.array(queueStateSchema)),
   variables: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(variableSchema)),
+  // Execution-trace steps carry the live call stack; AI steps omit it.
+  callStack: z.any()
+    .transform((v) => (Array.isArray(v) ? v.filter((x) => isPlainObject(x)) : []))
+    .pipe(z.array(z.object({
+      fn: anyStr,
+      line: anyNum,
+      locals: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(variableSchema)),
+    }))),
 });
 
 const dryRunStepSchema = z.any()

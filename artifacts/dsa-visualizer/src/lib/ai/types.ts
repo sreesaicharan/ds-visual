@@ -143,6 +143,13 @@ export interface Variable {
   changed: boolean;
 }
 
+/** One frame of the live call stack (from real execution tracing). */
+export interface TraceFrame {
+  fn: string;
+  line: number;
+  locals: Variable[];
+}
+
 export interface StepState {
   arrays: ArrayState[];
   hashmaps: HashMapState[];
@@ -153,6 +160,8 @@ export interface StepState {
   stacks: StackState[];
   queues: QueueState[];
   variables: Variable[];
+  /** Live call stack from execution tracing (absent for AI-generated steps). */
+  callStack?: TraceFrame[];
 }
 
 export interface DryRunStep {
