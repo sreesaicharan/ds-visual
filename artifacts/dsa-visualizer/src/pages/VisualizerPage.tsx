@@ -6,7 +6,7 @@ import {
   ChevronDown, ChevronRight, Columns2,
   Download, StickyNote, X, Keyboard,
   PanelRight, PanelRightClose, Code2, Layers,
-  MessageSquare, Loader2, Eye, ListOrdered, Zap, Film, Timer, FileCode2,
+  MessageSquare, Loader2, Eye, ListOrdered, Zap, Film, Timer, FileCode2, Volume2, VolumeX,
 } from "lucide-react";
 import html2canvas from "html2canvas";
 import { AnalysisError, type AnalysisResult, type StepState } from "@/lib/ai/types";
@@ -236,6 +236,15 @@ export function VisualizerPage({
   const predictScoreRef = useRef(predictScore);
   predictScoreRef.current = predictScore;
 
+  // 🔊 Voice narration — reads the current step aloud (persisted toggle).
+  const [narrationOn, setNarrationOn] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("dsa-trace:narration") === "on";
+    } catch {
+      return false;
+    }
+  });
+
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const stepAreaRef = useRef<HTMLDivElement>(null);
 
@@ -282,6 +291,9 @@ export function VisualizerPage({
   });
   const focusedStep = split.focused === "brute" ? split.bruteStep : split.optimalStep;
   const focusedResult: AnalysisResult | undefined = approaches[split.focused] ?? result ?? undefined;
+  const narrationText = splitMode
+    ? (focusedResult?.dryRun[focusedStep]?.description ?? "")
+    : (result?.dryRun[currentStep]?.description ?? "");
 
   // Reset recall input when step changes
   useEffect(() => {
@@ -348,13 +360,15 @@ export function VisualizerPage({
       if (e.key === "ArrowLeft") { e.preventDefault(); handlePrev(); }
       if (e.key === " ") { e.preventDefault(); handlePlayPause(); }
       if (e.key === "r" || e.key === "R") handleReset();
+      if (e.key === "End") { e.preventDefault(); handleJump(totalSteps - 1); }
+      if (e.key === "Home") { e.preventDefault(); handleJump(0); }
       if (e.key === "b" || e.key === "B") toggleBookmark(currentStep);
       if ((e.key === "s" || e.key === "S") && isXL) { void toggleSplit(); }
       if ((e.key === "f" || e.key === "F") && splitMode) { split.toggleMode(); }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [handleNext, handlePrev, handlePlayPause, handleReset, currentStep, isXL, splitMode, split]);
+  }, [handleNext, handlePrev, handlePlayPause, handleReset, handleJump, totalSteps, currentStep, isXL, splitMode, split]);
 
   /* ── Export ─────────────────────────────────────────── */
   async function handleExport() {
@@ -629,6 +643,39 @@ export function VisualizerPage({
     }
   }
 
+  function toggleNarration() {
+    setNarrationOn((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("dsa-trace:narration", next ? "on" : "off");
+      } catch {
+        // Storage unavailable — toggle still applies for this session.
+      }
+      if (!next) window.speechSynthesis?.cancel();
+      return next;
+    });
+  }
+
+  // Speak the current step whenever it changes (or narration is enabled).
+  useEffect(() => {
+    if (!narrationOn) {
+      window.speechSynthesis?.cancel();
+      return;
+    }
+    const text = narrationText.trim();
+    if (!text || !("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 1.03;
+    utterance.pitch = 1;
+    window.speechSynthesis.speak(utterance);
+  }, [narrationOn, narrationText]);
+
+  // Stop talking when leaving the visualizer.
+  useEffect(() => {
+    return () => window.speechSynthesis?.cancel();
+  }, []);
+
   useEffect(() => {
     if (!examMode) return;
     const id = window.setInterval(() => {
@@ -792,12 +839,12 @@ export function VisualizerPage({
 
       <div className="relative z-10 flex flex-col flex-1 p-3 sm:p-4 min-h-0">
         <div className="flex items-center gap-2 mb-3 flex-shrink-0">
-          <span className="font-mono text-[10px] uppercase tracking-widest" style={{ color: "var(--dim)" }}>
+          <span className="font-mono text-xs font-bold uppercase tracking-[0.2em]" style={{ color: "var(--dim)" }}>
             state
           </span>
           <span
-            className="font-mono text-[10px] border border-line px-1.5 py-px rounded"
-            style={{ color: "var(--dim)" }}
+            className="font-mono text-xs border border-line px-2 py-0.5 rounded-md"
+            style={{ color: "var(--fg)" }}
           >
             step {currentStep + 1}/{totalSteps}
           </span>
@@ -879,7 +926,7 @@ export function VisualizerPage({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 transition={{ duration: 0.15 }}
-                className="text-sm leading-relaxed"
+                className="text-[15px] leading-relaxed"
                 style={{ color: "var(--fg)" }}
               >
                 {step.description}
@@ -985,7 +1032,7 @@ export function VisualizerPage({
           <button
             key={t.id}
             onClick={() => setSideTab(t.id)}
-            className="flex-1 px-2 py-2.5 font-mono text-[11px] transition-colors border-b-2 -mb-px"
+            className="flex-1 px-2 py-3 font-mono text-[13px] transition-colors border-b-2 -mb-px"
             style={{
               color: sideTab === t.id ? "var(--fg)" : "var(--dim)",
               borderColor: sideTab === t.id ? "var(--acid)" : "transparent",
@@ -1003,12 +1050,12 @@ export function VisualizerPage({
       {/* Variables */}
       <div className={sideTab === "vars" ? "flex-1 overflow-y-auto p-3 min-h-0" : "hidden"}>
         {state.variables.length === 0 ? (
-          <p className="font-mono text-xs" style={{ color: "var(--dim)" }}>
+          <p className="font-mono text-sm" style={{ color: "var(--dim)" }}>
             no variables tracked on this step.
           </p>
         ) : (
           <>
-            <p className="font-mono text-[10px] uppercase tracking-widest mb-2" style={{ color: "var(--dim)" }}>
+            <p className="font-mono text-xs uppercase tracking-widest mb-2.5" style={{ color: "var(--dim)" }}>
               $ vars
             </p>
             <VariablesPanel variables={state.variables} />
@@ -1020,7 +1067,7 @@ export function VisualizerPage({
       <div className={sideTab === "notes" ? "flex-1 overflow-y-auto p-3 min-h-0" : "hidden"}>
         <div className="panel p-3">
           <div className="flex items-center justify-between mb-2 gap-2">
-            <span className="font-mono text-[10px] uppercase tracking-widest" style={{ color: "var(--dim)" }}>
+            <span className="font-mono text-xs uppercase tracking-widest" style={{ color: "var(--dim)" }}>
               note · step {currentStep + 1}
             </span>
             {hasNote && (
@@ -1038,11 +1085,11 @@ export function VisualizerPage({
             value={annotations[currentStep] ?? ""}
             onChange={(e) => setAnnotations((p) => ({ ...p, [currentStep]: e.target.value }))}
             placeholder="your notes for this step..."
-            rows={6}
-            className="w-full bg-transparent border border-line rounded-lg font-mono text-xs p-2 resize-none outline-none placeholder:text-dim"
+            rows={7}
+            className="w-full bg-transparent border border-line rounded-lg font-mono text-sm leading-relaxed p-2.5 resize-none outline-none placeholder:text-dim"
             style={{ color: "var(--fg)", caretColor: "var(--acid)" }}
           />
-          <p className="font-mono text-[10px] mt-2" style={{ color: "var(--dim)" }}>
+          <p className="font-mono text-[11px] mt-2" style={{ color: "var(--dim)" }}>
             {noteCount} step{noteCount === 1 ? "" : "s"} annotated · saved as you type
           </p>
         </div>
@@ -1228,6 +1275,24 @@ export function VisualizerPage({
             >
               <Timer size={11} />
               <span className="hidden sm:inline">EXAM</span>
+            </button>
+
+            {/* Voice narration toggle — reads steps aloud via speechSynthesis */}
+            <button
+              onClick={toggleNarration}
+              aria-label="Toggle voice narration"
+              aria-pressed={narrationOn}
+              className="flex items-center gap-1 font-mono text-xs border px-2 py-1 rounded-lg transition-all"
+              style={{
+                background: narrationOn ? "var(--acid)" : "transparent",
+                borderColor: narrationOn ? "var(--acid)" : "var(--line)",
+                color: narrationOn ? "var(--ink)" : "var(--dim)",
+                fontWeight: narrationOn ? 700 : 400,
+              }}
+              title="Voice narration: read each step aloud"
+            >
+              {narrationOn ? <Volume2 size={11} /> : <VolumeX size={11} />}
+              <span className="hidden sm:inline">NARRATE</span>
             </button>
 
             {/* Keyboard */}

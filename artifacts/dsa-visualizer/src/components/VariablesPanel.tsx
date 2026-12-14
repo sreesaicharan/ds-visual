@@ -57,7 +57,7 @@ export function VariablesPanel({ variables }: Props) {
               }}
               exit={{ opacity: 0, scale: 0.92 }}
               transition={{ duration: 0.25, ease: "easeOut" }}
-              className="border px-2 py-1 font-mono text-xs flex items-center gap-1.5 rounded-lg"
+              className="border px-2.5 py-1.5 font-mono text-[13px] flex items-center gap-2 rounded-lg"
             >
               <span style={{ color: "var(--dim)" }}>{v.name}</span>
               <span style={{ color: "var(--dim)" }}>=</span>

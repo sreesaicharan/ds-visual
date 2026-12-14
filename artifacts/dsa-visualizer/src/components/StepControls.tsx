@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { ChevronLeft, ChevronRight, Play, Pause, RotateCcw, Star } from "lucide-react";
+import { ChevronLeft, ChevronRight, Play, Pause, SkipBack, SkipForward, Star } from "lucide-react";
 import { tint } from "../lib/motion";
 
 const SPEEDS = [
@@ -61,23 +61,34 @@ export function StepControls({
   const atStart = percentMode ? pct <= 0 : currentStep === 0;
   const atEnd = percentMode ? pct >= 100 : currentStep === totalSteps - 1;
   const bookmarked = bookmarks.has(currentStep);
+  const goFirst = () => {
+    if (percentMode) onScrubRatio?.(0);
+    else onJump(0);
+  };
+  const goLast = () => {
+    if (percentMode) onScrubRatio?.(1);
+    else onJump(totalSteps - 1);
+  };
 
   return (
     <footer
       className="flex-shrink-0 border-t border-line px-2.5 sm:px-4 py-2 flex items-center gap-2 sm:gap-3 flex-wrap"
       style={{ background: "var(--surface)" }}
     >
-      {/* ── Transport ─────────────────────────────────── */}
+      {/* ── Transport: first · prev · play · next · last ── */}
       <div className="flex items-center border border-line rounded-lg overflow-hidden flex-shrink-0">
         <button
-          onClick={onReset}
+          onClick={() => {
+            onReset();
+            goFirst();
+          }}
           disabled={atStart}
-          title="Reset (R)"
-          aria-label="Reset"
-          className="p-2 transition-colors hover:bg-elevated disabled:opacity-25"
+          title="First step (R)"
+          aria-label="Jump to first step"
+          className="px-2.5 py-2 transition-colors hover:bg-elevated disabled:opacity-25"
           style={{ color: "var(--dim)" }}
         >
-          <RotateCcw size={13} />
+          <SkipBack size={15} />
         </button>
 
         <button
@@ -85,10 +96,10 @@ export function StepControls({
           disabled={atStart}
           title="Prev (←)"
           aria-label="Previous step"
-          className="p-2 transition-colors hover:bg-elevated disabled:opacity-25"
+          className="px-2.5 py-2 transition-colors hover:bg-elevated disabled:opacity-25"
           style={{ color: "var(--fg)" }}
         >
-          <ChevronLeft size={16} />
+          <ChevronLeft size={17} />
         </button>
 
         <button
@@ -96,9 +107,9 @@ export function StepControls({
           disabled={atEnd && !isPlaying}
           title={isPlaying ? "Pause (Space)" : "Play (Space)"}
           aria-label={isPlaying ? "Pause" : "Play"}
-          className="flex items-center gap-1.5 px-3 py-1.5 font-mono text-xs font-bold transition-all bg-acid text-ink disabled:opacity-30 hover:brightness-110"
+          className="flex items-center gap-1.5 px-4 py-2 font-mono text-xs font-bold transition-all bg-acid text-ink disabled:opacity-30 hover:brightness-110"
         >
-          {isPlaying ? <Pause size={12} fill="currentColor" /> : <Play size={12} fill="currentColor" />}
+          {isPlaying ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
           <span className="hidden sm:inline">{isPlaying ? "PAUSE" : "PLAY"}</span>
         </button>
 
@@ -107,10 +118,21 @@ export function StepControls({
           disabled={atEnd}
           title="Next (→)"
           aria-label="Next step"
-          className="p-2 transition-colors hover:bg-elevated disabled:opacity-25"
+          className="px-2.5 py-2 transition-colors hover:bg-elevated disabled:opacity-25"
           style={{ color: "var(--fg)" }}
         >
-          <ChevronRight size={16} />
+          <ChevronRight size={17} />
+        </button>
+
+        <button
+          onClick={goLast}
+          disabled={atEnd}
+          title="Last step (End)"
+          aria-label="Jump to last step"
+          className="px-2.5 py-2 transition-colors hover:bg-elevated disabled:opacity-25"
+          style={{ color: "var(--dim)" }}
+        >
+          <SkipForward size={15} />
         </button>
       </div>
 

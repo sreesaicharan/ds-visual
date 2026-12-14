@@ -8,6 +8,7 @@
   border-bottom: 1px solid var(--line);
   background: var(--ink);
   flex-shrink: 0;
+  overflow: hidden;
 }
 
 .app-header-left {
@@ -15,7 +16,7 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
-  flex-shrink: 0;
+  flex: 1 1 auto;
 }
 
 .app-logo {
@@ -44,6 +45,7 @@
   position: relative;
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 6px;
   padding: 0 12px;
   font-family: var(--app-font-sans);
@@ -92,17 +94,37 @@
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
-  max-width: 340px;
+  max-width: 240px;
+}
+
+@media (max-width: 1400px) {
+  .app-header-title {
+    max-width: 170px;
+  }
 }
 
 .app-header-spacer {
   flex: 1;
+  min-width: 4px;
 }
 
+/* Right cluster scrolls horizontally instead of clipping buttons off. */
 .app-header-status {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.app-header-status::-webkit-scrollbar {
+  display: none;
+}
+
+.app-header-status > * {
   flex-shrink: 0;
 }
 

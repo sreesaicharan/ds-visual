@@ -75,7 +75,7 @@ function CodeBlock({ title, code, badge }: { title: string; code: string; badge?
         </button>
       </div>
       <pre
-        className="overflow-auto p-4 font-mono text-xs leading-relaxed"
+        className="overflow-auto p-4 font-mono text-[13px] leading-relaxed"
         style={{ color: "var(--fg)", background: "var(--ink)", maxHeight: 560 }}
       >
         <code>{code}</code>

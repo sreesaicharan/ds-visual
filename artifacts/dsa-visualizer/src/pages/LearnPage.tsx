@@ -237,7 +237,9 @@ export function LearnPage() {
                                     </span>
                                     <ChevronRight size={13} className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" style={{ color: "var(--dim)" }} />
                                   </Link>
-                                  <PlatformLinks links={STRIVER_LINKS[question.id]} />
+                                  <span className="hidden sm:inline-flex flex-shrink-0">
+                                    <PlatformLinks links={STRIVER_LINKS[question.id]} />
+                                  </span>
                                   {ref && (
                                     <button
                                       type="button"

@@ -149,7 +149,7 @@ export function CodePanel({ code, javaCode, cppCode, highlightStart, highlightEn
           <button
             onClick={openInCompiler}
             title="Open this Python code in the compiler"
-            className="ml-auto flex items-center gap-1.5 font-mono text-[11px] border border-line px-2 py-1 rounded-lg transition-colors hover:text-fg hover:border-line-strong"
+            className="ml-auto flex items-center gap-1.5 font-mono text-[11px] whitespace-nowrap flex-shrink-0 border border-line px-2 py-1 rounded-lg transition-colors hover:text-fg hover:border-line-strong"
             style={{ color: "var(--dim)" }}
           >
             <SquareTerminal size={12} aria-hidden="true" />
