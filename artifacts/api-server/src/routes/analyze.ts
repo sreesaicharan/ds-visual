@@ -4,7 +4,7 @@ import { createHash } from "crypto";
 
 const router = Router();
 
-const MODELS = ["qwen/qwen3.8-27b", "allam-2-7b"] as const;
+const MODELS = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "allam-2-7b"] as const;
 
 interface CacheEntry {
   result: unknown;
@@ -182,6 +182,10 @@ async function callModelWithFallback(
       ],
       response_format: { type: "json_object" },
       temperature: 0.2,
+      // Without an explicit cap the reasoning models burn the default output
+      // budget on thinking and emit truncated/empty JSON (empty code/dryRun).
+      // allam-2-7b hard-caps max_tokens at 4096, so cap per model.
+      max_tokens: model === "allam-2-7b" ? 4096 : 8192,
     });
   }
 
@@ -283,6 +287,24 @@ function stripFences(raw: string): string {
   return raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/i, "").trim();
 }
 
+/**
+ * A usable analysis must carry real solution code and a non-trivial dry run.
+ * Truncated AI responses can parse as valid JSON yet have empty `code` and/or
+ * an empty/short `dryRun` — returning or caching those renders a blank
+ * visualizer, so they are treated as failures and regenerated instead.
+ */
+function isUsableAnalysis(parsed: unknown): boolean {
+  if (!parsed || typeof parsed !== "object") return false;
+  const o = parsed as { code?: unknown; dryRun?: unknown };
+  if (typeof o.code !== "string" || o.code.trim().length < 20) return false;
+  if (!Array.isArray(o.dryRun)) return false;
+  const goodSteps = o.dryRun.filter((s) => {
+    const step = s as { description?: unknown } | null;
+    return typeof step?.description === "string" && step.description.trim().length > 0;
+  });
+  return goodSteps.length >= 4;
+}
+
 function isRateLimitError(err: unknown): boolean {
   if (err instanceof Error) {
     const msg = err.message.toLowerCase();
@@ -310,7 +332,9 @@ router.post("/analyze", async (req, res) => {
   const key = cacheKey(problemText);
   const problem: string = problemText;
   const cached = getCachedByKey(key);
-  if (cached) {
+  // Never serve a cached entry that lacks code/steps — regenerate instead.
+  if (cached && !isUsableAnalysis(cached.result)) responseCache.delete(key);
+  if (cached && isUsableAnalysis(cached.result)) {
     req.log.info({ model: cached.model }, "analyze: cache hit");
     res.locals.model = cached.model;
     res.json({ result: cached.result, cached: true, model: cached.model });
@@ -342,6 +366,23 @@ router.post("/analyze", async (req, res) => {
       } catch {
         throw new Error("Could not parse the AI response as JSON after two attempts. Please try again.");
       }
+    }
+    if (!isUsableAnalysis(parsed)) {
+      // Valid JSON but missing code and/or steps — one corrective retry,
+      // then fail loudly instead of caching/returning a blank visualization.
+      const retry = await callWithFallback(
+        buildRetryPrompt(problem) +
+          `\n\nYour previous response was missing the solution code or had too FEW dryRun steps. The JSON MUST include a non-empty "code" field (the full Python solution) and a "dryRun" array with at least 8 steps covering the full execution from start to finish. Do not return empty code or an empty/short dryRun.`,
+      );
+      usedModel = retry.model;
+      try {
+        parsed = JSON.parse(stripFences(retry.text));
+      } catch {
+        throw new Error("Could not parse the AI response as JSON. Please try again.");
+      }
+    }
+    if (!isUsableAnalysis(parsed)) {
+      throw new Error("AI returned an incomplete visualization (missing code or steps). Please try again.");
     }
     setCacheByKey(key, parsed, usedModel);
     return { parsed, model: usedModel };
@@ -390,7 +431,9 @@ router.post("/analyze-alt", async (req, res) => {
   const target = currentApproach === "optimal" ? "brute" : "optimal";
   const key = cacheKey(`${problem}__alt2__${target}`);
   const cached = getCachedByKey(key);
-  if (cached) {
+  // Never serve a cached entry that lacks code/steps — regenerate instead.
+  if (cached && !isUsableAnalysis(cached.result)) responseCache.delete(key);
+  if (cached && isUsableAnalysis(cached.result)) {
     req.log.info({ model: cached.model }, "analyze-alt: cache hit");
     res.locals.model = cached.model;
     res.json({ result: cached.result, cached: true, model: cached.model });
@@ -421,9 +464,11 @@ router.post("/analyze-alt", async (req, res) => {
       }
     };
 
-    // Wrong-approach guard: explicit approach field mismatch, or a missing
-    // comparison block (the model ignored the alt instructions on attempt 1).
+    // Wrong-approach guard: explicit approach field mismatch, a missing
+    // comparison block (the model ignored the alt instructions on attempt 1),
+    // or an unusable payload (missing code / too few dryRun steps).
     const approachMismatch = (parsed: unknown): boolean => {
+      if (!isUsableAnalysis(parsed)) return true;
       const o = parsed as { approach?: unknown; comparison?: { keyIdea?: unknown } };
       if ((o.approach === "brute" || o.approach === "optimal") && o.approach !== target) return true;
       return !(o.comparison && typeof o.comparison.keyIdea === "string" && o.comparison.keyIdea.trim());
@@ -453,6 +498,9 @@ router.post("/analyze-alt", async (req, res) => {
       }
     }
 
+    if (!isUsableAnalysis(parsed)) {
+      throw new Error("AI returned an incomplete visualization (missing code or steps). Please try again.");
+    }
     setCacheByKey(key, parsed, usedModel);
     return { parsed, model: usedModel };
   }

@@ -291,7 +291,7 @@ export function VisualizerPage({
   /* ── Nav ────────────────────────────────────────────── */
   const handleNext = useCallback(() => {
     if (splitMode) { split.stepBy(1); return; }
-    stopPlay(); setCurrentStep((s) => Math.min(s + 1, totalSteps - 1));
+    stopPlay(); setCurrentStep((s) => Math.max(0, Math.min(s + 1, totalSteps - 1)));
   }, [stopPlay, totalSteps, splitMode, split]);
   const handlePrev = useCallback(() => {
     if (splitMode) { split.stepBy(-1); return; }
@@ -619,6 +619,33 @@ export function VisualizerPage({
       <div className="min-h-screen flex items-center justify-center" style={{ background: "var(--ink)" }}>
         <button onClick={() => setLocation("/")} className="font-mono text-xs transition-colors" style={{ color: "var(--dim)" }}>
           ← back
+        </button>
+      </div>
+    );
+  }
+
+  /* A result with no steps (e.g. a stale/truncated generation) has nothing
+     to render — explain instead of showing a blank 1/0 canvas. */
+  if (!result.dryRun.length) {
+    return (
+      <div
+        className="min-h-screen flex flex-col items-center justify-center gap-4 px-6 text-center"
+        style={{ background: "var(--ink)" }}
+      >
+        <p className="font-mono text-[10px] uppercase tracking-[0.3em]" style={{ color: "var(--bad)" }}>
+          No steps to show
+        </p>
+        <p className="text-sm max-w-md leading-relaxed" style={{ color: "var(--dim)" }}>
+          This result came back without any dry-run steps, so there is nothing to visualize.
+          Head back and analyze again — a fresh run regenerates the full step-by-step simulation.
+        </p>
+        <button
+          type="button"
+          onClick={() => setLocation("/")}
+          className="font-mono text-xs font-bold px-4 py-2 transition-all hover:brightness-110"
+          style={{ background: "var(--acid)", color: "var(--ink)", borderRadius: 10 }}
+        >
+          ← back to analyze
         </button>
       </div>
     );

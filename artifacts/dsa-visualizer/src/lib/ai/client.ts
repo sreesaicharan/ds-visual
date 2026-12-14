@@ -215,7 +215,8 @@ const analysisResultSchema = z.object({
 });
 
 // ── localStorage result cache (checked before the API, capped at 20) ──────
-const ANALYSIS_CACHE_KEY = "dsa-trace:analyze-cache:v2";
+// v3: v2 entries may hold truncated AI results with empty code/dryRun.
+const ANALYSIS_CACHE_KEY = "dsa-trace:analyze-cache:v3";
 const ANALYSIS_CACHE_MAX = 20;
 
 function hashProblemText(text: string): string {
@@ -262,12 +263,21 @@ function getCachedByKey(key: string): AnalysisResult | undefined {
     writeAnalysisCache(cache);
     return undefined;
   }
+  // Poisoned entries from truncated AI responses (empty code/dryRun) can
+  // never render — evict and refetch instead of returning a blank result.
+  if (validation.data.dryRun.length === 0 || !validation.data.code.trim()) {
+    delete cache[key];
+    writeAnalysisCache(cache);
+    return undefined;
+  }
   entry.ts = Date.now(); // LRU refresh
   writeAnalysisCache(cache);
   return validation.data;
 }
 
 function setCachedByKey(key: string, result: AnalysisResult): void {
+  // Never cache a result that cannot render (truncated AI response).
+  if (!result.dryRun?.length || !result.code?.trim()) return;
   const cache = readAnalysisCache();
   cache[key] = { ts: Date.now(), result };
   const keys = Object.keys(cache).sort((a, b) => cache[a].ts - cache[b].ts);
@@ -332,6 +342,16 @@ async function fetchValidatedAnalysis(path: string, body: unknown): Promise<Anal
     throw new AnalysisError(
       `AI response has an unexpected structure: ${validation.error.issues.map((i) => i.message).join(", ")}. Please try again.`,
       validation.error,
+      { status: response.status, code: "invalid_response" },
+    );
+  }
+
+  // A schema-valid but empty payload (truncated generation) renders a blank
+  // visualizer — surface it as a retryable error instead.
+  if (validation.data.dryRun.length === 0 || !validation.data.code.trim()) {
+    throw new AnalysisError(
+      "AI returned an incomplete visualization (no steps or code). Please try again.",
+      undefined,
       { status: response.status, code: "invalid_response" },
     );
   }
