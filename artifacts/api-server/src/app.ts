@@ -84,6 +84,8 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 
 app.use(helmet());
 app.use(cookieParser());
+// Sync payloads (history + progress snapshots) exceed the default 100kb cap.
+app.use("/api/sync", express.json({ limit: "2mb" }));
 app.use(express.json({ limit: "100kb" }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -104,6 +106,7 @@ app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
 // ── Cleanup job: delete expired refresh & email tokens ─────────────────────
 // Runs on startup and every 6h.
 async function cleanupExpiredTokens(): Promise<void> {
+  if (!process.env["DATABASE_URL"]) return; // guests-only mode: nothing to clean
   try {
     const now = new Date();
     await db
@@ -121,5 +124,12 @@ cleanupExpiredTokens();
 setInterval(cleanupExpiredTokens, 6 * 60 * 60 * 1000);
 
 app.use("/api", apiRateLimit, router);
+
+// Final JSON error handler: never leak Express' default HTML error pages.
+app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  logger.error({ err }, "unhandled error");
+  if (res.headersSent) return;
+  res.status(500).json({ error: "Internal server error" });
+});
 
 export default app;

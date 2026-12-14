@@ -21,6 +21,7 @@ const LIMITS = {
   analyze: limitFromEnv("ANALYZE_RATE_PER_MIN", 10),
   extract: limitFromEnv("EXTRACT_RATE_PER_MIN", 30),
   analyzeFamilyGlobal: limitFromEnv("GLOBAL_ANALYZE_RATE_PER_MIN", 60),
+  sync: limitFromEnv("SYNC_RATE_PER_MIN", 60),
 } as const;
 
 interface Bucket {
@@ -80,6 +81,9 @@ export const apiRateLimit: RequestHandler = (req, res, next) => {
   } else if (isExtract) {
     const key = `extract:${ipKey(req)}`;
     if (checkLimit(key, LIMITS.extract, res)) return;
+  } else if (path === "/sync" || path.startsWith("/sync/")) {
+    const key = `sync:${ipKey(req)}`;
+    if (checkLimit(key, LIMITS.sync, res)) return;
   }
   sweep(Date.now());
   next();

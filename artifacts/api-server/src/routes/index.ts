@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import healthRouter from "./health";
 import analyzeRouter from "./analyze";
 import authRouter from "./auth";
+import syncRouter from "./sync";
 import { requireAuth } from "../middlewares/auth";
 import { db } from "@workspace/db";
 import { users } from "@workspace/db/schema";
@@ -12,8 +13,12 @@ const router: IRouter = Router();
 router.use(healthRouter);
 router.use(analyzeRouter);
 
-// Auth routes are mounted at /api/auth.
-router.use("/api/auth", authRouter);
+// Auth routes are mounted at /api/auth (this router itself is mounted
+// under /api in app.ts, so the inner prefix is just /auth).
+router.use("/auth", authRouter);
+
+// Per-user client-state sync (sheet progress, history, settings).
+router.use("/sync", syncRouter);
 
 // ── GET /api/me (requires auth) ────────────────────────────────────────────
 router.get("/me", requireAuth, async (req, res) => {

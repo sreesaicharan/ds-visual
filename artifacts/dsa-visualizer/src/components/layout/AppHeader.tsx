@@ -1,8 +1,12 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { motion } from "framer-motion";
-import { Command, Flame, FlaskConical, GraduationCap, ScanSearch, SquareTerminal, Sun, Moon, Monitor } from "lucide-react";
+import { Command, Flame, FlaskConical, GraduationCap, LogIn, RefreshCw, ScanSearch, SquareTerminal, Sun, Moon, Monitor } from "lucide-react";
+import { toast } from "sonner";
 import { API_BASE_URL } from "../../lib/ai/client";
+import { logout, useAuth } from "../../lib/auth";
+import { pushIfDirty, pushState } from "../../lib/sync";
+import { AuthModal } from "../AuthModal";
 import { getStoredTheme, storeTheme, applyTheme } from "../../lib/theme";
 import {
   DropdownMenu,
@@ -62,6 +66,25 @@ export function AppHeader({ streak, title, right }: Props) {
   const [apiOnline, setApiOnline] = useState<boolean | null>(null);
   const [wakingElapsed, setWakingElapsed] = useState(false);
   const [themeChoice, setThemeChoice] = useState(getStoredTheme);
+  const { user, loading: authLoading } = useAuth();
+  const [showAuth, setShowAuth] = useState(false);
+
+  // Auto-sync: push dirty local state every 20s (and on tab re-focus).
+  useEffect(() => {
+    if (!user) return;
+    const tick = () => {
+      void pushIfDirty().catch(() => {});
+    };
+    const id = window.setInterval(tick, 20_000);
+    const onVis = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [user?.id]);
 
   useEffect(() => {
     const t = window.setTimeout(() => setWakingElapsed(true), 4000);
@@ -191,8 +214,75 @@ export function AppHeader({ streak, title, right }: Props) {
           </span>
         )}
 
+        {!authLoading &&
+          (user ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={`Account ${user.email}`}
+                  aria-haspopup="menu"
+                  className="flex items-center gap-2 border rounded-lg px-2 py-1 transition-all hover:brightness-125"
+                  style={{
+                    borderColor: "var(--acid)",
+                    background: "color-mix(in srgb, var(--acid) 12%, transparent)",
+                    color: "var(--fg)",
+                  }}
+                >
+                  <span
+                    className="w-5 h-5 rounded-full flex items-center justify-center font-mono text-[10px] font-extrabold flex-shrink-0"
+                    style={{ background: "var(--acid)", color: "var(--ink)" }}
+                    aria-hidden="true"
+                  >
+                    {(user.name || user.email).charAt(0).toUpperCase()}
+                  </span>
+                  <span className="hidden lg:inline font-mono text-[11px] max-w-[130px] truncate">
+                    {user.name || user.email}
+                  </span>
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="app-theme-menu">
+                <div className="px-2 py-1.5 font-mono text-[11px] truncate max-w-[220px]" style={{ color: "var(--dim)" }} title={user.email}>
+                  {user.email}
+                </div>
+                <DropdownMenuItem
+                  onClick={async () => {
+                    try {
+                      await pushState();
+                      toast.success("Progress synced");
+                    } catch {
+                      toast.error("Sync failed — server unreachable");
+                    }
+                  }}
+                >
+                  <RefreshCw size={12} aria-hidden="true" /> Sync now
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={async () => {
+                    await logout();
+                  }}
+                >
+                  Sign out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowAuth(true)}
+              aria-label="Sign in"
+              className="flex items-center gap-1.5 font-mono text-[11px] font-bold border rounded-lg px-2.5 py-1.5 transition-all hover:brightness-110 flex-shrink-0"
+              style={{ background: "var(--acid)", borderColor: "var(--acid)", color: "var(--ink)" }}
+            >
+              <LogIn size={12} aria-hidden="true" />
+              <span className="hidden sm:inline">Sign in</span>
+            </button>
+          ))}
+
         {right}
       </div>
+
+      <AuthModal open={showAuth} onClose={() => setShowAuth(false)} />
     </header>
   );
 }

@@ -1,3 +1,5 @@
+import { markSyncDirty } from "./sync";
+
 export type ThemeChoice = "system" | "light" | "dark";
 
 const STORAGE_KEY = "dsa-trace-theme";
@@ -22,6 +24,7 @@ export function storeTheme(choice: ThemeChoice): void {
   } catch {
     // ignore write failures
   }
+  markSyncDirty();
 }
 
 /** Resolve a choice to the concrete theme. */

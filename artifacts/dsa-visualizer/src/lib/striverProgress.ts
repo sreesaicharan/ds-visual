@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { markSyncDirty } from "./sync";
 
 /** Per-question completion status on the Striver sheet (absent = todo). */
 export type StriverStatus = "attempted" | "done";
@@ -30,6 +31,7 @@ function saveProgress(progress: StriverProgressMap): void {
   } catch {
     // Storage unavailable — progress still works in-memory for the session.
   }
+  markSyncDirty();
 }
 
 export interface StriverCounts {

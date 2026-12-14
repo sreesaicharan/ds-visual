@@ -1,9 +1,10 @@
 import { Router, type Request, type Response } from "express";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { db } from "@workspace/db";
-import { users, oauthAccounts, refreshTokens, userStats } from "@workspace/db/schema";
-import { eq, and, isNull } from "drizzle-orm";
+import { users, refreshTokens, emailTokens, userStats } from "@workspace/db/schema";
+import { eq, and, isNull, ne } from "drizzle-orm";
+import { requireAuthConfig } from "../lib/authConfig";
 import {
   hashPassword,
   verifyPassword,
@@ -144,6 +145,10 @@ function userObject(
     providers: [] as string[],
   };
 }
+
+// All account endpoints require DB + JWT secret; fail soft with 503 when
+// the server is running in guests-only mode (no DATABASE_URL).
+router.use(requireAuthConfig);
 
 // ── POST /signup ───────────────────────────────────────────────────────────
 router.post("/signup", async (req: Request, res: Response) => {
@@ -389,6 +394,129 @@ router.post("/logout-all", requireAuth, async (req: AuthedRequest, res: Response
       and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)),
     );
   res.status(204).end();
+});
+
+// ── POST /forgot-password ──────────────────────────────────────────────────
+// Always responds generically (no account enumeration). No mailer is wired
+// yet: in development the token is logged server-side; in production the
+// caller must deliver it by other means until SMTP is configured.
+const forgotSchema = z.object({ email: z.string().email() });
+
+router.post("/forgot-password", async (req: Request, res: Response) => {
+  if (ipRateLimit(req, res)) return;
+  const parsed = forgotSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Enter a valid email address." });
+    return;
+  }
+  const email = normalizeEmail(parsed.data.email);
+  const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+  if (user) {
+    const token = randomBytes(32).toString("base64url");
+    const tokenHash = createHash("sha256").update(token).digest("hex");
+    await db.insert(emailTokens).values({
+      userId: user.id,
+      type: "reset",
+      tokenHash,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000), // 1 hour
+    });
+    if (!isProduction) {
+      req.log.info({ email, token }, "password reset token (dev only — no mailer configured)");
+    }
+  }
+  res.json({ ok: true });
+});
+
+// ── POST /reset-password ───────────────────────────────────────────────────
+const resetSchema = z.object({
+  token: z.string().min(10),
+  password: z.string().min(8, "Password must be at least 8 characters.").max(128),
+});
+
+router.post("/reset-password", async (req: Request, res: Response) => {
+  if (ipRateLimit(req, res)) return;
+  const parsed = resetSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid request body." });
+    return;
+  }
+  const tokenHash = createHash("sha256").update(parsed.data.token).digest("hex");
+  const [row] = await db
+    .select()
+    .from(emailTokens)
+    .where(
+      and(
+        eq(emailTokens.tokenHash, tokenHash),
+        eq(emailTokens.type, "reset"),
+        isNull(emailTokens.usedAt),
+      ),
+    )
+    .limit(1);
+  if (!row || new Date(row.expiresAt).getTime() <= Date.now()) {
+    res.status(400).json({ error: "This reset link is invalid or expired." });
+    return;
+  }
+  const passwordHash = await hashPassword(parsed.data.password);
+  await db
+    .update(users)
+    .set({ passwordHash, updatedAt: new Date() })
+    .where(eq(users.id, row.userId));
+  await db
+    .update(emailTokens)
+    .set({ usedAt: new Date() })
+    .where(eq(emailTokens.id, row.id));
+  // Force re-login everywhere after a reset.
+  await db
+    .update(refreshTokens)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(refreshTokens.userId, row.userId), isNull(refreshTokens.revokedAt)));
+  res.json({ ok: true });
+});
+
+// ── POST /change-password (requires auth) ──────────────────────────────────
+const changeSchema = z.object({
+  currentPassword: z.string().min(1, "Current password is required."),
+  newPassword: z.string().min(8, "Password must be at least 8 characters.").max(128),
+});
+
+router.post("/change-password", requireAuth, async (req: AuthedRequest, res: Response) => {
+  const parsed = changeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid request body." });
+    return;
+  }
+  const userId = req.user!.id;
+  const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  if (!user) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  const ok =
+    user.passwordHash !== null && user.passwordHash !== undefined
+      ? await verifyPassword(parsed.data.currentPassword, user.passwordHash)
+      : false;
+  if (!ok) {
+    res.status(401).json({ error: "Current password is incorrect." });
+    return;
+  }
+  const passwordHash = await hashPassword(parsed.data.newPassword);
+  await db
+    .update(users)
+    .set({ passwordHash, updatedAt: new Date() })
+    .where(eq(users.id, userId));
+  // Revoke every other session; keep the current refresh cookie's family out
+  // of it when we can identify it, otherwise revoke all (forces re-login).
+  const currentCookie = req.cookies?.rt as string | undefined;
+  const conditions = [eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)];
+  if (currentCookie) {
+    const currentHash = createHash("sha256").update(currentCookie).digest("hex");
+    conditions.push(ne(refreshTokens.tokenHash, currentHash));
+  }
+  await db
+    .update(refreshTokens)
+    .set({ revokedAt: new Date() })
+    .where(and(...conditions));
+  res.json({ ok: true });
 });
 
 // ── GET /api/auth/providers ────────────────────────────────────────────────

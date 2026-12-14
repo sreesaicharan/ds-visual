@@ -1,5 +1,6 @@
 import { useState, useCallback } from "react";
 import type { AnalysisResult } from "@/lib/ai/types";
+import { markSyncDirty } from "../lib/sync";
 
 export interface HistoryEntry {
   id: string;
@@ -62,6 +63,7 @@ function saveHistory(entries: HistoryEntry[]): void {
   try {
     localStorage.setItem(HISTORY_KEY, JSON.stringify(entries));
   } catch {}
+  markSyncDirty();
 }
 
 export function useHistory() {
