@@ -81,9 +81,10 @@ Start the frontend (vite.config.ts requires `PORT` and `BASE_PATH`):
 cd artifacts/dsa-visualizer
 $env:PORT='18577'
 $env:BASE_PATH='/'
-$env:VITE_API_URL='http://localhost:8080'
 node node_modules/vite/bin/vite.js --config vite.config.ts --host 0.0.0.0
 ```
+
+Local dev needs no `VITE_API_URL`: the client calls relative `/api` paths and Vite proxies them to the API server (`VITE_API_PROXY`, default `http://localhost:8099` — set it if your API runs on another port). Set `VITE_API_URL` only when the frontend is served from a different origin than the API (e.g. a deployed static build).
 
 Then open <http://localhost:18577>. The app is at `/` (analyze) and `/visualize` (visualizer).
 
@@ -93,7 +94,8 @@ Then open <http://localhost:18577>. The app is at `/` (analyze) and `/visualize`
 | --- | --- | --- |
 | `PORT` | API server, Vite | API port (default 8080 in the Replit config); Vite port (18577) |
 | `BASE_PATH` | Vite | base path for the app (must be set; `/` here) |
-| `VITE_API_URL` | Vite frontend | Base URL of the API (e.g. `http://localhost:8080`); defaults to same-origin |
+| `VITE_API_URL` | Vite frontend | Base URL of the API when served cross-origin (e.g. `http://localhost:8080`); unset = same-origin (dev/preview proxy to `VITE_API_PROXY`) |
+| `VITE_API_PROXY` | Vite frontend | Dev/preview proxy target for `/api` (default `http://localhost:8099`) |
 | `GROQ_API_KEY` | API server | Groq API key for `/api/analyze`, `/api/explain-step`, `/api/step-chat`, `/api/extract-problem` (required — server exits at startup without it) |
 | `ALLOWED_ORIGINS` | API server | Comma-separated CORS allowlist (e.g. `https://your-site.example,http://localhost:18577`). Empty = permissive in dev (`NODE_ENV` unset/development), deny cross-origin in production |
 | `ANALYZE_RATE_PER_MIN` | API server | Optional override for the `/api/analyze` + `/api/analyze-alt` rate limit (default `10`) |

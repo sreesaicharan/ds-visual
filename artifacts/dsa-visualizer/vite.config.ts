@@ -26,6 +26,19 @@ if (!basePath) {
   );
 }
 
+// Dev/preview proxy: the client calls relative /api paths when VITE_API_URL
+// is unset, so forward them to the API server. Without this, Vite answers
+// /api/* itself (404/HTML) and every analyze fails with "invalid response".
+// Override with VITE_API_PROXY (or API_PROXY_URL) when the API runs elsewhere.
+const apiProxyTarget =
+  process.env.VITE_API_PROXY ?? process.env.API_PROXY_URL ?? "http://localhost:8099";
+const apiProxy = {
+  "/api": {
+    target: apiProxyTarget,
+    changeOrigin: true,
+  },
+};
+
 export default defineConfig({
   base: basePath,
   plugins: [
@@ -63,6 +76,7 @@ export default defineConfig({
     strictPort: true,
     host: "0.0.0.0",
     allowedHosts: true,
+    proxy: apiProxy,
     fs: {
       strict: true,
     },
@@ -71,5 +85,6 @@ export default defineConfig({
     port,
     host: "0.0.0.0",
     allowedHosts: true,
+    proxy: apiProxy,
   },
 });

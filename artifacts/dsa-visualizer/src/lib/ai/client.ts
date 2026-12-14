@@ -13,17 +13,39 @@ const anyStrArr = z.any().transform((v) =>
   Array.isArray(v) ? v.map((x: unknown) => (x == null ? "" : String(x))) : [],
 );
 
-const cellSchema = z.object({
-  value: anyStr,
-  highlighted: anyBool,
-  color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
-});
+/** Plain-object check (arrays excluded — Zod's z.object rejects them). */
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === "object" && !Array.isArray(v);
 
-const pointerSchema = z.object({
-  name: anyStr,
-  index: anyNum,
-  color: z.any().transform((v) => (typeof v === "string" && v ? v : "var(--brute)")),
-});
+/** Keep only plain-object entries (for lists of named containers). */
+const objArray = (v: unknown): unknown[] =>
+  Array.isArray(v) ? v.filter((x) => isPlainObject(x)) : [];
+
+/**
+ * Coerce a list element to an object: plain objects pass through, scalar
+ * shorthands (e.g. cells: [2, 7] instead of [{value: 2}]) get wrapped via
+ * `make`. Models frequently emit these shorthands and z.object rejects them.
+ */
+function scalarWrap(make: (s: string) => Record<string, unknown>) {
+  return (v: unknown): Record<string, unknown> =>
+    isPlainObject(v) ? v : make(v == null ? "" : String(v));
+}
+
+const cellSchema = z.any()
+  .transform(scalarWrap((s) => ({ value: s, highlighted: false })))
+  .pipe(z.object({
+    value: anyStr,
+    highlighted: anyBool,
+    color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
+  }));
+
+const pointerSchema = z.any()
+  .transform(scalarWrap((s) => ({ name: s, index: 0 })))
+  .pipe(z.object({
+    name: anyStr,
+    index: anyNum,
+    color: z.any().transform((v) => (typeof v === "string" && v ? v : "var(--brute)")),
+  }));
 
 const arrayStateSchema = z.object({
   name: anyStr,
@@ -31,36 +53,56 @@ const arrayStateSchema = z.object({
   pointers: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(pointerSchema)),
 });
 
-const hashMapEntrySchema = z.object({
-  key: anyStr,
-  value: anyStr,
-  highlighted: anyBool,
-  color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
-});
+const hashMapEntrySchema = z.any()
+  .transform(scalarWrap((s) => ({ key: s, value: "", highlighted: false })))
+  .pipe(z.object({
+    key: anyStr,
+    value: anyStr,
+    highlighted: anyBool,
+    color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
+  }));
 
 const hashMapStateSchema = z.object({
   name: anyStr,
   entries: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(hashMapEntrySchema)),
 });
 
-const variableSchema = z.object({
-  name: anyStr,
-  value: z.any().transform((v) => (v ?? null) as string | number | boolean | null),
-  changed: anyBool,
-});
+const variableSchema = z.any()
+  .transform((v) => {
+    if (isPlainObject(v)) return v;
+    if (Array.isArray(v)) {
+      return { name: v[0] == null ? "" : String(v[0]), value: v[1] ?? null, changed: false };
+    }
+    if (typeof v === "string") {
+      const eq = v.indexOf("=");
+      return eq > 0
+        ? { name: v.slice(0, eq).trim(), value: v.slice(eq + 1).trim(), changed: false }
+        : { name: v, value: null, changed: false };
+    }
+    return { name: "", value: v ?? null, changed: false };
+  })
+  .pipe(z.object({
+    name: anyStr,
+    value: z.any().transform((v) => (v ?? null) as string | number | boolean | null),
+    changed: anyBool,
+  }));
 
-const linkedListNodeSchema = z.object({
-  id: anyStr,
-  value: anyStr,
-  highlighted: anyBool,
-  color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
-});
+const linkedListNodeSchema = z.any()
+  .transform(scalarWrap((s) => ({ id: s, value: s, highlighted: false })))
+  .pipe(z.object({
+    id: anyStr,
+    value: anyStr,
+    highlighted: anyBool,
+    color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
+  }));
 
-const linkedListPointerSchema = z.object({
-  name: anyStr,
-  nodeId: anyStr,
-  color: z.any().transform((v) => (typeof v === "string" && v ? v : "var(--brute)")),
-});
+const linkedListPointerSchema = z.any()
+  .transform(scalarWrap((s) => ({ name: s, nodeId: s })))
+  .pipe(z.object({
+    name: anyStr,
+    nodeId: anyStr,
+    color: z.any().transform((v) => (typeof v === "string" && v ? v : "var(--brute)")),
+  }));
 
 const linkedListStateSchema = z.object({
   name: anyStr,
@@ -69,13 +111,15 @@ const linkedListStateSchema = z.object({
   isDoubly: z.any().transform((v) => Boolean(v)).optional(),
 });
 
-const treeNodeSchema = z.object({
-  id: anyStr,
-  value: anyStr,
-  highlighted: anyBool,
-  color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
-  children: z.any().transform((v) => (Array.isArray(v) ? v.map((x: unknown) => String(x ?? "")) : [])),
-});
+const treeNodeSchema = z.any()
+  .transform(scalarWrap((s) => ({ id: s, value: s, children: [] })))
+  .pipe(z.object({
+    id: anyStr,
+    value: anyStr,
+    highlighted: anyBool,
+    color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
+    children: z.any().transform((v) => (Array.isArray(v) ? v.map((x: unknown) => String(x ?? "")) : [])),
+  }));
 
 const treeStateSchema = z.object({
   name: anyStr,
@@ -84,20 +128,37 @@ const treeStateSchema = z.object({
   visitedNodes: z.any().transform((v) => (Array.isArray(v) ? v.map((x: unknown) => String(x ?? "")) : [])),
 });
 
-const graphNodeSchema = z.object({
-  id: anyStr,
-  value: anyStr,
-  highlighted: anyBool,
-  color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
-});
+const graphNodeSchema = z.any()
+  .transform(scalarWrap((s) => ({ id: s, value: s })))
+  .pipe(z.object({
+    id: anyStr,
+    value: anyStr,
+    highlighted: anyBool,
+    color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
+  }));
 
-const graphEdgeSchema = z.object({
-  from: anyStr,
-  to: anyStr,
-  highlighted: anyBool,
-  directed: anyBool,
-  weight: z.any().transform((v) => (v != null ? String(v) : undefined)).optional(),
-});
+const graphEdgeSchema = z.any()
+  .transform((v) => {
+    if (isPlainObject(v)) return v;
+    if (Array.isArray(v)) {
+      return {
+        from: v[0] == null ? "" : String(v[0]),
+        to: v[1] == null ? "" : String(v[1]),
+        highlighted: false,
+        directed: true,
+        weight: v[2] != null ? String(v[2]) : undefined,
+      };
+    }
+    const s = v == null ? "" : String(v);
+    return { from: s, to: "", highlighted: false, directed: true };
+  })
+  .pipe(z.object({
+    from: anyStr,
+    to: anyStr,
+    highlighted: anyBool,
+    directed: anyBool,
+    weight: z.any().transform((v) => (v != null ? String(v) : undefined)).optional(),
+  }));
 
 const graphStateSchema = z.object({
   name: anyStr,
@@ -107,19 +168,23 @@ const graphStateSchema = z.object({
   directed: z.any().transform((v) => Boolean(v)).optional(),
 });
 
-const matrixCellSchema = z.object({
-  value: anyStr,
-  highlighted: anyBool,
-  color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
-  visited: z.any().transform((v) => Boolean(v)).optional(),
-});
+const matrixCellSchema = z.any()
+  .transform(scalarWrap((s) => ({ value: s, highlighted: false })))
+  .pipe(z.object({
+    value: anyStr,
+    highlighted: anyBool,
+    color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
+    visited: z.any().transform((v) => Boolean(v)).optional(),
+  }));
 
-const matrixPointerSchema = z.object({
-  name: anyStr,
-  row: anyNum,
-  col: anyNum,
-  color: z.any().transform((v) => (typeof v === "string" && v ? v : "var(--mark)")),
-});
+const matrixPointerSchema = z.any()
+  .transform(scalarWrap((s) => ({ name: s, row: 0, col: 0 })))
+  .pipe(z.object({
+    name: anyStr,
+    row: anyNum,
+    col: anyNum,
+    color: z.any().transform((v) => (typeof v === "string" && v ? v : "var(--mark)")),
+  }));
 
 const matrixStateSchema = z.object({
   name: anyStr,
@@ -129,11 +194,13 @@ const matrixStateSchema = z.object({
   pointers: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(matrixPointerSchema)),
 });
 
-const stackItemSchema = z.object({
-  value: anyStr,
-  highlighted: anyBool,
-  color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
-});
+const stackItemSchema = z.any()
+  .transform(scalarWrap((s) => ({ value: s, highlighted: false })))
+  .pipe(z.object({
+    value: anyStr,
+    highlighted: anyBool,
+    color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
+  }));
 
 const stackStateSchema = z.object({
   name: anyStr,
@@ -141,11 +208,13 @@ const stackStateSchema = z.object({
   lastAction: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
 });
 
-const queueItemSchema = z.object({
-  value: anyStr,
-  highlighted: anyBool,
-  color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
-});
+const queueItemSchema = z.any()
+  .transform(scalarWrap((s) => ({ value: s, highlighted: false })))
+  .pipe(z.object({
+    value: anyStr,
+    highlighted: anyBool,
+    color: z.any().transform((v) => (typeof v === "string" ? v : undefined)).optional(),
+  }));
 
 const queueStateSchema = z.object({
   name: anyStr,
@@ -154,24 +223,30 @@ const queueStateSchema = z.object({
 });
 
 const stepStateSchema = z.object({
-  arrays: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(arrayStateSchema)),
-  hashmaps: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(hashMapStateSchema)),
-  linkedLists: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(linkedListStateSchema)),
-  trees: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(treeStateSchema)),
-  graphs: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(graphStateSchema)),
-  matrices: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(matrixStateSchema)),
-  stacks: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(stackStateSchema)),
-  queues: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(queueStateSchema)),
+  arrays: z.any().transform(objArray).pipe(z.array(arrayStateSchema)),
+  hashmaps: z.any().transform(objArray).pipe(z.array(hashMapStateSchema)),
+  linkedLists: z.any().transform(objArray).pipe(z.array(linkedListStateSchema)),
+  trees: z.any().transform(objArray).pipe(z.array(treeStateSchema)),
+  graphs: z.any().transform(objArray).pipe(z.array(graphStateSchema)),
+  matrices: z.any().transform(objArray).pipe(z.array(matrixStateSchema)),
+  stacks: z.any().transform(objArray).pipe(z.array(stackStateSchema)),
+  queues: z.any().transform(objArray).pipe(z.array(queueStateSchema)),
   variables: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(variableSchema)),
 });
 
-const dryRunStepSchema = z.object({
-  stepNumber: anyNum,
-  description: anyStr,
-  codeLineStart: anyNum,
-  codeLineEnd: anyNum,
-  state: z.any().transform((v) => (v && typeof v === "object" ? v : {})).pipe(stepStateSchema),
-});
+const dryRunStepSchema = z.any()
+  .transform((v) =>
+    isPlainObject(v)
+      ? v
+      : { description: typeof v === "string" ? v : "", stepNumber: 0, codeLineStart: 0, codeLineEnd: 0, state: {} },
+  )
+  .pipe(z.object({
+    stepNumber: anyNum,
+    description: anyStr,
+    codeLineStart: anyNum,
+    codeLineEnd: anyNum,
+    state: z.any().transform((v) => (isPlainObject(v) ? v : {})).pipe(stepStateSchema),
+  }));
 
 const complexitySchema = z.object({
   time: anyStr,
@@ -186,7 +261,7 @@ const analysisResultSchema = z.object({
   pattern: anyStr,
   patternExplanation: anyStr,
   intuition: anyStr,
-  complexity: z.any().transform((v) => (v && typeof v === "object" ? v : {})).pipe(complexitySchema),
+  complexity: z.any().transform((v) => (isPlainObject(v) ? v : {})).pipe(complexitySchema),
   keyInsights: anyStrArr,
   commonMistakes: anyStrArr,
   edgeCases: anyStrArr,
@@ -194,14 +269,27 @@ const analysisResultSchema = z.object({
   code: anyStr,
   javaCode: anyStr,
   cppCode: anyStr,
-  similarProblems: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(
-    z.array(z.object({
-      title: anyStr,
-      pattern: anyStr,
-      difficulty: anyStr,
-      why: anyStr,
-    }))
-  ),
+  similarProblems: z.any().transform((v) => {
+    if (!Array.isArray(v)) return [];
+    return v
+      .map((x) => {
+        if (typeof x === "string") return { title: x, pattern: "", difficulty: "", why: "" };
+        if (Array.isArray(x)) {
+          return {
+            title: x[0] == null ? "" : String(x[0]),
+            pattern: x[1] == null ? "" : String(x[1]),
+            difficulty: x[2] == null ? "" : String(x[2]),
+            why: x[3] == null ? "" : String(x[3]),
+          };
+        }
+        if (isPlainObject(x)) {
+          const s = (k: string) => (x[k] == null ? "" : String(x[k]));
+          return { title: s("title"), pattern: s("pattern"), difficulty: s("difficulty"), why: s("why") };
+        }
+        return { title: x == null ? "" : String(x), pattern: "", difficulty: "", why: "" };
+      })
+      .filter((s) => s.title || s.pattern || s.why);
+  }),
   dryRun: z.any().transform((v) => (Array.isArray(v) ? v : [])).pipe(z.array(dryRunStepSchema)),
   // Phase 8 (optional — absent in older cached results)
   approach: z
@@ -210,7 +298,7 @@ const analysisResultSchema = z.object({
     .optional(),
   comparison: z
     .any()
-    .transform((v) => (v && typeof v === "object" ? v : undefined))
+    .transform((v) => (isPlainObject(v) ? v : undefined))
     .pipe(z.object({ keyIdea: anyStr, tradeoff: anyStr }).optional()),
 });
 
