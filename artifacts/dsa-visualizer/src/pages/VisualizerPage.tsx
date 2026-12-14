@@ -6,7 +6,7 @@ import {
   ChevronDown, ChevronRight, Columns2,
   Download, StickyNote, X, Keyboard,
   PanelRight, PanelRightClose, Code2, Layers,
-  MessageSquare, Loader2, Eye, ListOrdered, Zap, Film,
+  MessageSquare, Loader2, Eye, ListOrdered, Zap, Film, Timer,
 } from "lucide-react";
 import html2canvas from "html2canvas";
 import { AnalysisError, type AnalysisResult, type StepState } from "@/lib/ai/types";
@@ -222,6 +222,13 @@ export function VisualizerPage({
   const [predictMode, setPredictMode] = useState(false);
   const [predictScore, setPredictScore] = useState({ correct: 0, total: 0 });
   const [predictAnswered, setPredictAnswered] = useState(false);
+
+  // ⏱ Exam mode: 60-second timed predict run (score resets on start).
+  const [examMode, setExamMode] = useState(false);
+  const [examLeft, setExamLeft] = useState(60);
+  const examEndsAtRef = useRef<number | null>(null);
+  const predictScoreRef = useRef(predictScore);
+  predictScoreRef.current = predictScore;
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const stepAreaRef = useRef<HTMLDivElement>(null);
@@ -586,6 +593,8 @@ export function VisualizerPage({
     if (predictMode) {
       setPredictMode(false);
       setPredictAnswered(false);
+      setExamMode(false);
+      examEndsAtRef.current = null;
     } else {
       setRecallMode(false); // mutually exclusive with recall
       setRevealedSteps(new Set());
@@ -594,6 +603,43 @@ export function VisualizerPage({
       setPredictAnswered(false);
     }
   }
+
+  function toggleExamMode() {
+    if (examMode) {
+      setExamMode(false);
+      examEndsAtRef.current = null;
+      setPredictMode(false);
+      setPredictAnswered(false);
+    } else {
+      setRecallMode(false);
+      setRevealedSteps(new Set());
+      setSavedPredictions({});
+      setPredictMode(true);
+      setPredictAnswered(false);
+      setPredictScore({ correct: 0, total: 0 });
+      examEndsAtRef.current = Date.now() + 60_000;
+      setExamLeft(60);
+      setExamMode(true);
+    }
+  }
+
+  useEffect(() => {
+    if (!examMode) return;
+    const id = window.setInterval(() => {
+      const left = Math.max(0, Math.ceil(((examEndsAtRef.current ?? Date.now()) - Date.now()) / 1000));
+      setExamLeft(left);
+      if (left <= 0) {
+        window.clearInterval(id);
+        const s = predictScoreRef.current;
+        setExamMode(false);
+        examEndsAtRef.current = null;
+        setPredictMode(false);
+        setPredictAnswered(false);
+        toast.info(`Time's up — exam summary ${s.correct}/${s.total} correct`);
+      }
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [examMode]);
 
   function revealCurrentStep() {
     if (recallInput.trim()) {
@@ -1160,6 +1206,24 @@ export function VisualizerPage({
               <span className="hidden sm:inline">PREDICT</span>
             </button>
 
+            {/* Exam toggle — 60s timed predict run */}
+            <button
+              onClick={toggleExamMode}
+              aria-label="Toggle 60 second exam mode"
+              aria-pressed={examMode}
+              className="flex items-center gap-1 font-mono text-xs border px-2 py-1 rounded-lg transition-all"
+              style={{
+                background: examMode ? "var(--acid)" : "transparent",
+                borderColor: examMode ? "var(--acid)" : "var(--line)",
+                color: examMode ? "var(--ink)" : "var(--dim)",
+                fontWeight: examMode ? 700 : 400,
+              }}
+              title="60-second timed predict exam"
+            >
+              <Timer size={11} />
+              <span className="hidden sm:inline">EXAM</span>
+            </button>
+
             {/* Keyboard */}
             <button
               onClick={() => setShowKeys((v) => !v)}
@@ -1549,6 +1613,18 @@ export function VisualizerPage({
               <span>/</span>
               <span>{predictScore.total}</span>
               <span className="hidden sm:inline ml-1">correct</span>
+            </div>
+          )}
+          {/* Exam countdown pill */}
+          {examMode && (
+            <div
+              className="flex items-center gap-1 px-2.5 border-r border-line flex-shrink-0 font-mono text-[11px]"
+              style={{ background: "var(--surface)", color: "var(--dim)" }}
+              aria-label={`Exam time remaining ${examLeft} seconds`}
+              role="timer"
+            >
+              <Timer size={11} style={{ color: examLeft <= 10 ? "var(--bad)" : "var(--signal)" }} />
+              <span style={{ color: examLeft <= 10 ? "var(--bad)" : "var(--fg)", fontWeight: 700 }}>{examLeft}s</span>
             </div>
           )}
           <div className="flex-1 min-w-0">

@@ -3,7 +3,8 @@ import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { MotionConfig } from "framer-motion";
 import { Toaster } from "sonner";
 import type { AnalysisResult } from "@/lib/ai/types";
-import { AnalyzePage } from "@/pages/AnalyzePage";
+import { AnalyzePage, type ExampleDef } from "@/pages/AnalyzePage";
+import { LearnPage } from "@/pages/LearnPage";
 import { VisualizerPage, type Approach } from "@/pages/VisualizerPage";
 import { useHistory } from "@/hooks/useHistory";
 import { computeStats } from "@/hooks/useStats";
@@ -14,6 +15,10 @@ import { CommandPalette } from "./components/CommandPalette";
 // Lazy: CodeMirror + the Pyodide worker stay out of the main bundle.
 const CompilerPage = lazy(() =>
   import("./pages/CompilerPage").then((m) => ({ default: m.CompilerPage })),
+);
+// Lazy: recharts stays out of the main bundle until the lab opens.
+const LabPage = lazy(() =>
+  import("./pages/LabPage").then((m) => ({ default: m.LabPage })),
 );
 
 function NotFound() {
@@ -64,7 +69,13 @@ function App() {
   >(undefined);
   const [activeApproach, setActiveApproach] = useState<Approach>("optimal");
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [exampleSeed, setExampleSeed] = useState<{ text: string; ts: number } | null>(null);
   const [, navigate] = useLocation();
+
+  function loadExample(example: ExampleDef) {
+    setExampleSeed({ text: example.text, ts: Date.now() });
+    navigate("/");
+  }
 
   // Global Ctrl/Cmd+K (and the header's ⌘K button) toggles the palette.
   useEffect(() => {
@@ -112,6 +123,7 @@ function App() {
                 history={history}
                 addToHistory={addToHistory}
                 removeFromHistory={removeFromHistory}
+                seedText={exampleSeed}
               />
             )}
           />
@@ -130,6 +142,27 @@ function App() {
                   if (currentEntryId) updateEntryApproaches(currentEntryId, approaches);
                 }}
               />
+            )}
+          />
+          <Route
+            path="/learn"
+            component={() => <LearnPage onLoadExample={loadExample} />}
+          />
+          <Route
+            path="/lab"
+            component={() => (
+              <Suspense
+                fallback={
+                  <div
+                    className="min-h-screen flex items-center justify-center font-mono text-xs"
+                    style={{ background: "var(--ink)", color: "var(--dim)" }}
+                  >
+                    loading complexity lab…
+                  </div>
+                }
+              >
+                <LabPage />
+              </Suspense>
             )}
           />
           <Route
@@ -161,8 +194,9 @@ function App() {
             setPaletteOpen(false);
             navigate(path);
           }}
-          onLoadExample={() => {
+          onLoadExample={(example) => {
             setPaletteOpen(false);
+            loadExample(example);
           }}
         />
         <Toaster

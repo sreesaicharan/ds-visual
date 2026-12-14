@@ -3,7 +3,7 @@ import { Eraser, Play, RotateCcw, Square } from "lucide-react";
 import { AppHeader } from "../components/layout/AppHeader";
 import { CodeEditor } from "../components/compiler/CodeEditor";
 import { OutputPanel } from "../components/compiler/OutputPanel";
-import { usePython, type PythonStatus } from "../lib/compiler/usePython";
+import { usePython, type OutputChunk, type PythonStatus } from "../lib/compiler/usePython";
 import "./CompilerPage.css";
 
 const STARTER_CODE = `# In-browser Python — runs entirely in your browser (Pyodide).
@@ -101,6 +101,68 @@ const TEMPLATES: Record<string, { label: string; code: string; stdin?: string }>
   },
 };
 
+const JAVA_STARTER = `import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        Scanner sc = new Scanner(System.in);
+        System.out.print("What's your name? ");
+        String name = sc.nextLine();
+        System.out.println("Hello, " + name + "!");
+
+        int[] numbers = {1, 2, 3, 4, 5};
+        int sum = 0;
+        for (int i = 0; i < numbers.length; i++) {
+            sum += numbers[i];
+        }
+        System.out.println("sum = " + sum);
+    }
+}
+`;
+
+const JAVA_CODE_STORAGE_KEY = "dsa-trace:compiler-code-java";
+
+function loadSavedJavaCode(): string {
+  try {
+    return localStorage.getItem(JAVA_CODE_STORAGE_KEY) ?? JAVA_STARTER;
+  } catch {
+    return JAVA_STARTER;
+  }
+}
+
+const JAVA_TEMPLATES: Record<string, { label: string; code: string; stdin?: string }> = {
+  hello: { label: "Hello world", code: JAVA_STARTER },
+  twosum: {
+    label: "Two Sum",
+    stdin: "4\n9\n2 7 11 15\n",
+    code: [
+      "import java.util.*;",
+      "",
+      "public class Main {",
+      "    public static void main(String[] args) {",
+      "        Scanner sc = new Scanner(System.in);",
+      "        int n = sc.nextInt();",
+      "        int target = sc.nextInt();",
+      "        int[] nums = new int[n];",
+      "        for (int i = 0; i < n; i++) {",
+      "            nums[i] = sc.nextInt();",
+      "        }",
+      "        Map<Integer, Integer> seen = new HashMap<>();",
+      "        for (int i = 0; i < nums.length; i++) {",
+      "            int complement = target - nums[i];",
+      "            if (seen.containsKey(complement)) {",
+      '                System.out.println(seen.get(complement) + " " + i);',
+      "                return;",
+      "            }",
+      "            seen.put(nums[i], i);",
+      "        }",
+      '        System.out.println(-1);',
+      "    }",
+      "}",
+    ].join("\n"),
+  },
+};
+
 const STATUS_LABEL: Record<PythonStatus, string> = {
   loading: "Loading Python…",
   ready: "Ready",
@@ -116,22 +178,37 @@ const STATUS_COLOR: Record<PythonStatus, string> = {
 };
 
 export function CompilerPage() {
+  const [lang, setLang] = useState<"python" | "java">("python");
   const [code, setCode] = useState(loadSavedCode);
+  const [javaCode, setJavaCode] = useState(loadSavedJavaCode);
   const [stdin, setStdin] = useState("World\n");
   const { status, output, lastMs, errorLine, outcome, run, stop, clearOutput, clearErrorLine, retry } =
     usePython();
   const [settings, setSettings] = useState(loadSettings);
   const [templateKey, setTemplateKey] = useState("");
   const [focusLine, setFocusLine] = useState<{ line: number; nonce: number } | null>(null);
+  const [javaLines, setJavaLines] = useState<OutputChunk[]>([]);
+  const [javaRunning, setJavaRunning] = useState(false);
+  const [javaMs, setJavaMs] = useState<number | undefined>(undefined);
+  const javaIdRef = useRef(0);
+  const runJavaRef = useRef<() => Promise<void>>(async () => {});
 
-  const codeRef = useRef(code);
-  codeRef.current = code;
+  const activeCode = lang === "python" ? code : javaCode;
+  const activeStatus: PythonStatus =
+    lang === "java" ? (javaRunning ? "running" : "ready") : status;
+  const activeOutput = lang === "java" ? javaLines : output;
+  const activeMs = lang === "java" ? javaMs : lastMs;
+
+  const langRef = useRef(lang);
+  langRef.current = lang;
+  const codeRef = useRef(activeCode);
+  codeRef.current = activeCode;
   const stdinRef = useRef(stdin);
   stdinRef.current = stdin;
   const runningRef = useRef(false);
   useEffect(() => {
-    runningRef.current = status === "running";
-  }, [status]);
+    runningRef.current = langRef.current === "java" ? javaRunning : status === "running";
+  }, [status, lang, javaRunning]);
 
   // Persist editor settings (best-effort).
   useEffect(() => {
@@ -158,11 +235,13 @@ export function CompilerPage() {
     if (!imported) return;
     const current = codeRef.current;
     if (current.trim() === STARTER_CODE.trim() || current.trim() === "") {
+      setLang("python");
       setCode(imported);
     } else if (
       current !== imported &&
       window.confirm("Open the code from the visualizer? This replaces your current editor code.")
     ) {
+      setLang("python");
       setCode(imported);
     }
   }, []);
@@ -172,8 +251,11 @@ export function CompilerPage() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
-        if (!runningRef.current) run(codeRef.current, stdinRef.current);
-      } else if (e.key === "Escape" && runningRef.current) {
+        if (!runningRef.current) {
+          if (langRef.current === "java") void runJavaRef.current();
+          else run(codeRef.current, stdinRef.current);
+        }
+      } else if (e.key === "Escape" && runningRef.current && langRef.current === "python") {
         stop("manual");
       }
     };
@@ -193,37 +275,92 @@ export function CompilerPage() {
     return () => window.clearTimeout(id);
   }, [code]);
 
-  const running = status === "running";
-  const runDisabled = status === "loading" || status === "error";
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      try {
+        localStorage.setItem(JAVA_CODE_STORAGE_KEY, javaCode);
+      } catch {
+        // Storage unavailable/quota — editing still works.
+      }
+    }, 400);
+    return () => window.clearTimeout(id);
+  }, [javaCode]);
+
+  const running = activeStatus === "running";
+  const runDisabled = lang === "python" && (status === "loading" || status === "error");
+
+  async function handleJavaRun() {
+    if (javaRunning) return;
+    setJavaRunning(true);
+    try {
+      const { runJavaMain } = await import("../lib/javaInterp");
+      const started = performance.now();
+      const res = runJavaMain(javaCode, stdin);
+      const ms = Math.round(performance.now() - started);
+      const chunks: OutputChunk[] = [];
+      const nextId = () => ++javaIdRef.current;
+      if (res.stdout) chunks.push({ id: nextId(), kind: "stdout", text: res.stdout });
+      if (res.error) chunks.push({ id: nextId(), kind: "stderr", text: `\n${res.error}\n` });
+      chunks.push({
+        id: nextId(),
+        kind: "system",
+        text: `${res.error ? "error" : "finished"} in ${ms}ms · ${res.steps.toLocaleString()} steps · in-browser Java interpreter`,
+      });
+      setJavaLines(chunks);
+      setJavaMs(ms);
+    } finally {
+      setJavaRunning(false);
+    }
+  }
+  runJavaRef.current = handleJavaRun;
+
+  function switchLang(next: "python" | "java") {
+    setLang(next);
+    setTemplateKey("");
+  }
 
   function handleRunToggle() {
+    if (lang === "java") {
+      if (!javaRunning) void handleJavaRun();
+      return;
+    }
     if (running) stop("manual");
     else run(code, stdin);
   }
 
   function handleCodeChange(next: string) {
-    setCode(next);
-    clearErrorLine(); // editing clears the error gutter marker
+    if (langRef.current === "java") setJavaCode(next);
+    else {
+      setCode(next);
+      clearErrorLine(); // editing clears the error gutter marker
+    }
   }
 
   function handleReset() {
-    setCode(STARTER_CODE);
-    clearErrorLine();
+    if (langRef.current === "java") setJavaCode(JAVA_STARTER);
+    else {
+      setCode(STARTER_CODE);
+      clearErrorLine();
+    }
   }
 
   function handleTemplateChange(e: ChangeEvent<HTMLSelectElement>) {
     const key = e.target.value;
     setTemplateKey("");
-    const template = TEMPLATES[key];
+    const templates = langRef.current === "java" ? JAVA_TEMPLATES : TEMPLATES;
+    const template = templates[key];
     if (!template) return;
     if (
-      code.trim() !== "" &&
+      activeCode.trim() !== "" &&
       !window.confirm(`Replace your current code with the “${template.label}” template?`)
     ) {
       return;
     }
-    setCode(template.code);
-    clearErrorLine();
+    if (langRef.current === "java") setJavaCode(template.code);
+    else {
+      setCode(template.code);
+      clearErrorLine();
+    }
     if (template.stdin !== undefined) setStdin(template.stdin);
   }
 
@@ -258,16 +395,36 @@ export function CompilerPage() {
       {/* ── Toolbar ─────────────────────────────────────────── */}
       <AppHeader />
       <div className="compiler-toolbar">
-        <span className="compiler-badge">Python · Pyodide 0.29.3</span>
+        <button
+          type="button"
+          onClick={() => switchLang("python")}
+          aria-pressed={lang === "python"}
+          className="compiler-tool-btn"
+          style={lang === "python" ? { background: "var(--acid)", color: "var(--ink)", borderColor: "var(--acid)" } : undefined}
+        >
+          Python
+        </button>
+        <button
+          type="button"
+          onClick={() => switchLang("java")}
+          aria-pressed={lang === "java"}
+          className="compiler-tool-btn"
+          style={lang === "java" ? { background: "var(--acid)", color: "var(--ink)", borderColor: "var(--acid)" } : undefined}
+        >
+          Java
+        </button>
+        <span className="compiler-badge">
+          {lang === "python" ? "Pyodide 0.29.3" : "Java subset interpreter"}
+        </span>
 
         <span className="compiler-spacer" />
 
         <span className="compiler-status-chip" role="status">
           <span
-            className={`compiler-status-dot${status === "loading" ? " compiler-status-pulse" : ""}`}
-            style={{ background: STATUS_COLOR[status] }}
+            className={`compiler-status-dot${activeStatus === "loading" ? " compiler-status-pulse" : ""}`}
+            style={{ background: STATUS_COLOR[activeStatus] }}
           />
-          {STATUS_LABEL[status]}
+          {lang === "java" ? (javaRunning ? "Running…" : "Ready") : STATUS_LABEL[status]}
         </span>
 
         <select
@@ -278,7 +435,7 @@ export function CompilerPage() {
           title="Load a starter template"
         >
           <option value="">Templates…</option>
-          {Object.entries(TEMPLATES).map(([key, t]) => (
+          {Object.entries(lang === "java" ? JAVA_TEMPLATES : TEMPLATES).map(([key, t]) => (
             <option key={key} value={key}>
               {t.label}
             </option>
@@ -328,7 +485,7 @@ export function CompilerPage() {
         {renderRunButton("compiler-run-toolbar")}
       </div>
 
-      {status === "loading" && (
+      {lang === "python" && status === "loading" && (
         <div className="compiler-progress" aria-hidden="true">
           <span />
         </div>
@@ -342,20 +499,24 @@ export function CompilerPage() {
           style={{ "--compiler-font-size": `${settings.fontSize}px` } as CSSProperties}
         >
           <div className="compiler-pane-head">
-            <span>main.py</span>
+            <span>{lang === "python" ? "main.py" : "Main.java"}</span>
             <span className="compiler-pane-hint">Ctrl+Enter to run</span>
           </div>
           <CodeEditor
-            value={code}
+            value={activeCode}
             onChange={handleCodeChange}
-            onRun={() => run(code, stdin)}
+            onRun={() => {
+              if (langRef.current === "java") void handleJavaRun();
+              else run(code, stdin);
+            }}
             tabSize={settings.tabSize}
-            errorLine={errorLine}
+            errorLine={lang === "python" ? errorLine : undefined}
             focusLine={focusLine}
+            language={lang}
           />
         </section>
 
-        {status === "error" ? (
+        {lang === "python" && status === "error" ? (
           <aside className="panel compiler-output-pane compiler-failure" role="alert">
             <h2 className="compiler-failure-title">Couldn't load Python</h2>
             <p className="compiler-failure-text">
@@ -369,14 +530,14 @@ export function CompilerPage() {
         ) : (
           <aside className="panel compiler-output-pane" aria-label="Output">
             <OutputPanel
-              lines={output}
+              lines={activeOutput}
               stdin={stdin}
               onStdinChange={setStdin}
-              status={status}
-              errorLine={errorLine}
-              lastMs={lastMs}
-              outcome={outcome}
-              onClear={clearOutput}
+              status={activeStatus}
+              errorLine={lang === "python" ? errorLine : undefined}
+              lastMs={activeMs}
+              outcome={lang === "python" ? outcome : undefined}
+              onClear={lang === "java" ? () => setJavaLines([]) : clearOutput}
               onJumpToLine={(line) => setFocusLine({ line, nonce: Date.now() })}
             />
           </aside>

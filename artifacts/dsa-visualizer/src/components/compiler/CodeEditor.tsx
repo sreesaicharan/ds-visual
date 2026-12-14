@@ -10,6 +10,7 @@ import {
 } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 import { python } from "@codemirror/lang-python";
+import { java } from "@codemirror/lang-java";
 import "./CodeEditor.css";
 
 // Design-token syntax theme: keyword=acid, number=signal, string=ok,
@@ -26,6 +27,7 @@ const pythonHighlight = HighlightStyle.define([
 
 const tabSizeCompartment = new Compartment();
 const themeCompartment = new Compartment();
+const langCompartment = new Compartment();
 
 /** CodeMirror theme spec. All colors come from the theme CSS variables, so
  *  the editor follows data-theme changes automatically. */
@@ -75,9 +77,11 @@ interface Props {
   errorLine?: number;
   /** Click-to-jump request from the output panel (traceback line click). */
   focusLine?: { line: number; nonce: number } | null;
+  /** Syntax highlighting language (default python). */
+  language?: "python" | "java";
 }
 
-export function CodeEditor({ value, onChange, onRun, tabSize = 4, errorLine, focusLine }: Props) {
+export function CodeEditor({ value, onChange, onRun, tabSize = 4, errorLine, focusLine, language = "python" }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
@@ -97,7 +101,7 @@ export function CodeEditor({ value, onChange, onRun, tabSize = 4, errorLine, foc
         history(),
         indentOnInput(),
         bracketMatching(),
-        python(),
+        langCompartment.of(language === "java" ? java() : python()),
         syntaxHighlighting(pythonHighlight, { fallback: true }),
         Prec.highest(
           keymap.of([
@@ -144,6 +148,13 @@ export function CodeEditor({ value, onChange, onRun, tabSize = 4, errorLine, foc
       effects: tabSizeCompartment.reconfigure(EditorState.tabSize.of(tabSize)),
     });
   }, [tabSize]);
+
+  // Syntax language (Python / Java playground toggle).
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: langCompartment.reconfigure(language === "java" ? java() : python()),
+    });
+  }, [language]);
 
   // Theme changes: swap the CodeMirror theme via the compartment.
   useEffect(() => {

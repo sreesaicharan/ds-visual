@@ -1,7 +1,7 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { motion } from "framer-motion";
-import { Command, Flame, ScanSearch, SquareTerminal, Sun, Moon, Monitor } from "lucide-react";
+import { Command, Flame, FlaskConical, GraduationCap, ScanSearch, SquareTerminal, Sun, Moon, Monitor } from "lucide-react";
 import { API_BASE_URL } from "../../lib/ai/client";
 import { getStoredTheme, storeTheme, applyTheme } from "../../lib/theme";
 import {
@@ -94,6 +94,8 @@ export function AppHeader({ streak, title, right }: Props) {
 
   const analyzeActive = location === "/" || location === "/visualize";
   const compilerActive = location === "/compiler";
+  const learnActive = location === "/learn";
+  const labActive = location === "/lab";
 
   return (
     <header className="app-header">
@@ -103,6 +105,8 @@ export function AppHeader({ streak, title, right }: Props) {
         </Link>
         <nav className="app-nav" aria-label="Primary">
           <NavLink href="/" label="Analyze" icon={ScanSearch} active={analyzeActive} />
+          <NavLink href="/learn" label="Learn" icon={GraduationCap} active={learnActive} />
+          <NavLink href="/lab" label="Lab" icon={FlaskConical} active={labActive} />
           <NavLink href="/compiler" label="Compiler" icon={SquareTerminal} active={compilerActive} />
         </nav>
         {title && (

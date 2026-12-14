@@ -92,6 +92,26 @@ export function CommandPalette({
               Compiler
               <CommandShortcut>⌘K</CommandShortcut>
             </CommandItem>
+            <CommandItem
+              className="command-item"
+              value="navigate learn curriculum daily challenge"
+              onSelect={() => {
+                onNavigate("/learn");
+                onClose();
+              }}
+            >
+              Learn path
+            </CommandItem>
+            <CommandItem
+              className="command-item"
+              value="navigate complexity lab benchmark"
+              onSelect={() => {
+                onNavigate("/lab");
+                onClose();
+              }}
+            >
+              Complexity Lab
+            </CommandItem>
           </CommandGroup>
           <CommandSeparator />
           <CommandGroup heading="Examples">
