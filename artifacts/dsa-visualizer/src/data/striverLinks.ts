@@ -1445,16 +1445,16 @@ export const STRIVER_LINKS: Record<string, PlatformLink[]> = {
   ],
   "s3-sub_array_xor_k_optimal": [
     {
-      "platform": "leetcode",
-      "url": "https://leetcode.com/problems/?search=Sub%20Array%20XOR%20K%20Optimal",
-      "label": "LeetCode"
+      "platform": "gfg",
+      "url": "https://www.geeksforgeeks.org/search/?q=Sub%20Array%20XOR%20K%20Optimal",
+      "label": "GeeksforGeeks"
     }
   ],
   "s3-sub_array_xor_k": [
     {
-      "platform": "leetcode",
-      "url": "https://leetcode.com/problems/subarray-sum-equals-k/",
-      "label": "LeetCode"
+      "platform": "gfg",
+      "url": "https://www.geeksforgeeks.org/search/?q=Sub%20Array%20XOR%20K",
+      "label": "GeeksforGeeks"
     }
   ],
   "s4-bs_recursion": [
@@ -5631,14 +5631,14 @@ export const STRIVER_LINKS: Record<string, PlatformLink[]> = {
   "s13-iterative_postorder_1_stack": [
     {
       "platform": "leetcode",
-      "url": "https://leetcode.com/problems/?search=Iterative%20Postorder%201%20Stack",
+      "url": "https://leetcode.com/problems/binary-tree-postorder-traversal/",
       "label": "LeetCode"
     }
   ],
   "s13-iterative_postorder": [
     {
       "platform": "leetcode",
-      "url": "https://leetcode.com/problems/?search=Iterative%20Postorder",
+      "url": "https://leetcode.com/problems/binary-tree-postorder-traversal/",
       "label": "LeetCode"
     }
   ],
@@ -6955,15 +6955,15 @@ export const STRIVER_LINKS: Record<string, PlatformLink[]> = {
   "s15-city_smallest_neighbour_at_threshold": [
     {
       "platform": "leetcode",
-      "url": "https://leetcode.com/problems/?search=City%20Smallest%20Neighbour%20At%20Threshold",
+      "url": "https://leetcode.com/problems/find-the-city-with-the-smallest-number-of-neighbors-at-a-threshold-distance/",
       "label": "LeetCode"
     }
   ],
   "s15-dijkstra": [
     {
-      "platform": "leetcode",
-      "url": "https://leetcode.com/problems/?search=Dijkstra",
-      "label": "LeetCode"
+      "platform": "gfg",
+      "url": "https://www.geeksforgeeks.org/search/?q=Dijkstra",
+      "label": "GeeksforGeeks"
     }
   ],
   "s15-floyd_warshall": [
@@ -7164,7 +7164,7 @@ export const STRIVER_LINKS: Record<string, PlatformLink[]> = {
   "s15-no_of_islands_2": [
     {
       "platform": "leetcode",
-      "url": "https://leetcode.com/problems/?search=No%20Of%20Islands%202",
+      "url": "https://leetcode.com/problems/number-of-islands-ii/",
       "label": "LeetCode"
     }
   ],
@@ -7523,7 +7523,7 @@ export const STRIVER_LINKS: Record<string, PlatformLink[]> = {
   "s16-unique_path2": [
     {
       "platform": "leetcode",
-      "url": "https://leetcode.com/problems/?search=Unique%20Path2",
+      "url": "https://leetcode.com/problems/unique-paths-ii/",
       "label": "LeetCode"
     }
   ],
@@ -7556,9 +7556,9 @@ export const STRIVER_LINKS: Record<string, PlatformLink[]> = {
   ],
   "s16-01knapsack": [
     {
-      "platform": "leetcode",
-      "url": "https://leetcode.com/problems/?search=0%2F1%20Knapsack",
-      "label": "LeetCode"
+      "platform": "gfg",
+      "url": "https://www.geeksforgeeks.org/search/?q=0%2F1%20Knapsack",
+      "label": "GeeksforGeeks"
     }
   ],
   "s16-assign_cookies": [
@@ -8621,7 +8621,7 @@ export const STRIVER_LINKS: Record<string, PlatformLink[]> = {
   "s17-maximize_xor_of_2_nums": [
     {
       "platform": "leetcode",
-      "url": "https://leetcode.com/problems/?search=Maximize%20XOR%20Of%202%20Nums",
+      "url": "https://leetcode.com/problems/maximum-xor-of-two-numbers-in-an-array/",
       "label": "LeetCode"
     }
   ],

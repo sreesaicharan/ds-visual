@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import {
   ArrowLeft,
@@ -7,7 +7,10 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Eye,
   FileCode2,
+  Lightbulb,
+  Loader2,
   ScanSearch,
 } from "lucide-react";
 import { AppHeader } from "../components/layout/AppHeader";
@@ -15,6 +18,7 @@ import { StriverStatusRadio } from "../components/StriverStatusRadio";
 import { PlatformLinks } from "../components/PlatformLinks";
 import { STRIVER_LINKS } from "../data/striverLinks";
 import { downloadQuestionHtml } from "../lib/htmlVisual";
+import { API_BASE_URL } from "../lib/ai/client";
 import { useHistory } from "../hooks/useHistory";
 import { computeStats } from "../hooks/useStats";
 import { useStriverProgress } from "../lib/striverProgress";
@@ -25,7 +29,7 @@ import {
 } from "../data/striverSheet";
 import { STRIVER_JAVA_SOLUTIONS } from "../data/striverJavaSolutions";
 import { STRIVER_CPP_SOLUTIONS } from "../data/striverCppSolutions";
-import type { ExampleDef } from "./AnalyzePage";
+import { EXAMPLES, type ExampleDef } from "./AnalyzePage";
 
 const REPO_BASE = "https://github.com/IbrahimBagwan1/Strivers-A2Z-DSA-Sheet";
 const TUF_URL =
@@ -94,8 +98,19 @@ export function SolutionPage({ onLoadExample }: Props) {
   const { history } = useHistory();
   const stats = computeStats(history);
   const { setStatus, statusOf } = useStriverProgress();
+  const [hints, setHints] = useState<string[]>([]);
+  const [hintBusy, setHintBusy] = useState(false);
+  const [hintError, setHintError] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState(false);
 
   const id = params.id ?? "";
+
+  // Flashcard + hints reset per question.
+  useEffect(() => {
+    setHints([]);
+    setHintError(null);
+    setRevealed(false);
+  }, [id]);
   const question = findStriverQuestion(id);
 
   if (!question) {
@@ -133,6 +148,41 @@ export function SolutionPage({ onLoadExample }: Props) {
   const status = statusOf(question.id);
 
   const q = question;
+
+  const exampleMatch = EXAMPLES.find(
+    (e) => e.name === q.title || e.text.split("\n")[0].trim() === q.title,
+  );
+  const statementText = exampleMatch
+    ? exampleMatch.text
+    : `${q.title} — a ${q.topicTitle} problem from “${q.stepTitle}”. Open the LeetCode/GFG links below for the full statement, constraints, and examples, then implement it in Java.`;
+
+  async function getHint() {
+    if (hintBusy || hints.length >= 3) return;
+    setHintBusy(true);
+    setHintError(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/hint`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: q.title,
+          stepTitle: q.stepTitle,
+          topicTitle: q.topicTitle,
+          level: hints.length + 1,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { hint?: string; error?: string };
+      if (!res.ok || !body.hint) {
+        throw new Error(body.error ?? `Hint request failed (${res.status})`);
+      }
+      setHints((h) => [...h, body.hint as string]);
+    } catch (err) {
+      setHintError(err instanceof Error ? err.message : "Hint request failed. Try again.");
+    } finally {
+      setHintBusy(false);
+    }
+  }
+
   function analyzeWithAi() {
     onLoadExample({
       name: q.title,
@@ -178,6 +228,15 @@ export function SolutionPage({ onLoadExample }: Props) {
             </div>
           </div>
 
+          <section className="panel p-4" aria-label="Problem statement">
+            <p className="font-mono text-[10px] uppercase tracking-[0.25em] mb-2" style={{ color: "var(--acid)" }}>
+              Problem
+            </p>
+            <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: "var(--fg)" }}>
+              {statementText}
+            </p>
+          </section>
+
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -218,37 +277,136 @@ export function SolutionPage({ onLoadExample }: Props) {
             </button>
           </div>
 
-          {javaCode ? (
-            <CodeBlock title="Java solution" code={javaCode} badge="curated" />
-          ) : (
-            <section className="panel p-4" aria-label="Java solution status">
-              <p className="font-mono text-xs leading-relaxed" style={{ color: "var(--dim)" }}>
-                <span style={{ color: "var(--fg)" }}>Java solution not added yet for this problem.</span>{" "}
-                The reference C++ solution from the sheet repo is below — it uses the same algorithm,
-                and the official sheet linked above walks through the approach.
+          {/* Progressive hints — struggle first, peek gradually */}
+          <section className="panel p-4" aria-label="Hints">
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="font-mono text-xs uppercase tracking-[0.2em] flex items-center gap-2" style={{ color: "var(--signal)" }}>
+                <Lightbulb size={14} /> Stuck? Take a hint
               </p>
-            </section>
-          )}
-
-          {cppCode && (
-            <details className="panel overflow-hidden group">
-              <summary
-                className="flex items-center gap-2 px-4 py-3 cursor-pointer font-mono text-xs uppercase tracking-widest list-none"
-                style={{ color: "var(--dim)", background: "var(--surface)" }}
+              <button
+                type="button"
+                onClick={() => void getHint()}
+                disabled={hintBusy || hints.length >= 3}
+                className="ml-auto flex items-center gap-2 font-mono text-[11px] font-bold border rounded-lg px-3 py-1.5 transition-all hover:brightness-125 disabled:opacity-40"
+                style={{ borderColor: "var(--signal)", color: "var(--signal)", background: "color-mix(in srgb, var(--signal) 10%, transparent)" }}
               >
-                <FileCode2 size={13} style={{ color: "var(--dim)" }} />
-                Reference C++ solution (sheet repo)
-                <span className="ml-auto text-[10px] normal-case tracking-normal group-open:hidden">show</span>
-              </summary>
-              <div className="border-t" style={{ borderColor: "var(--line)" }}>
-                <pre
-                  className="overflow-auto p-4 font-mono text-xs leading-relaxed"
-                  style={{ color: "var(--fg)", background: "var(--ink)", maxHeight: 480 }}
+                {hintBusy ? <Loader2 size={12} className="animate-spin" /> : <Lightbulb size={12} />}
+                {hints.length >= 3 ? "ALL HINTS USED" : `HINT ${hints.length + 1} OF 3`}
+              </button>
+            </div>
+            {hints.length === 0 && !hintError && (
+              <p className="font-mono text-[11px] mt-2" style={{ color: "var(--dim)" }}>
+                Hints escalate: pattern name → approach outline → pseudocode-level detail. No code, ever.
+              </p>
+            )}
+            {hintError && (
+              <p className="font-mono text-xs mt-2" style={{ color: "var(--bad)" }} role="alert">{hintError}</p>
+            )}
+            <div className="flex flex-col gap-2 mt-3">
+              {hints.map((hint, i) => (
+                <p key={i} className="font-mono text-[13px] leading-relaxed flex gap-2.5" style={{ color: "var(--fg)" }}>
+                  <span className="font-bold flex-shrink-0" style={{ color: "var(--signal)" }}>L{i + 1}</span>
+                  <span>{hint}</span>
+                </p>
+              ))}
+            </div>
+          </section>
+
+          {/* Flashcard cover: solutions stay hidden until revealed */}
+          <div className="relative flex flex-col gap-4">
+            <div className={!revealed ? "blur-sm select-none pointer-events-none" : undefined} aria-hidden={!revealed || undefined}>
+              {javaCode ? (
+                <CodeBlock title="Java solution" code={javaCode} badge="curated" />
+              ) : (
+                <section className="panel p-4" aria-label="Java solution status">
+                  <p className="font-mono text-xs leading-relaxed" style={{ color: "var(--dim)" }}>
+                    <span style={{ color: "var(--fg)" }}>Java solution not added yet for this problem.</span>{" "}
+                    The reference C++ solution from the sheet repo is below — it uses the same algorithm,
+                    and the official sheet linked above walks through the approach.
+                  </p>
+                </section>
+              )}
+
+              {cppCode && (
+                <div className="mt-4">
+                  <details className="panel overflow-hidden group">
+                    <summary
+                      className="flex items-center gap-2 px-4 py-3 cursor-pointer font-mono text-xs uppercase tracking-widest list-none"
+                      style={{ color: "var(--dim)", background: "var(--surface)" }}
+                    >
+                      <FileCode2 size={13} style={{ color: "var(--dim)" }} />
+                      Reference C++ solution (sheet repo)
+                      <span className="ml-auto text-[10px] normal-case tracking-normal group-open:hidden">show</span>
+                    </summary>
+                    <div className="border-t" style={{ borderColor: "var(--line)" }}>
+                      <pre
+                        className="overflow-auto p-4 font-mono text-[13px] leading-relaxed"
+                        style={{ color: "var(--fg)", background: "var(--ink)", maxHeight: 480 }}
+                      >
+                        <code>{cppCode}</code>
+                      </pre>
+                    </div>
+                  </details>
+                </div>
+              )}
+            </div>
+
+            {!revealed && (
+              <div
+                className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-xl text-center px-6"
+                style={{ background: "color-mix(in srgb, var(--surface) 72%, transparent)" }}
+              >
+                <Eye size={22} style={{ color: "var(--acid)" }} aria-hidden="true" />
+                <p className="text-sm font-bold" style={{ color: "var(--fg)" }}>
+                  Solution hidden — recall the approach first
+                </p>
+                <p className="font-mono text-[11px] max-w-sm" style={{ color: "var(--dim)" }}>
+                  Say the pattern and sketch the algorithm in your head (or grab a hint above), then reveal.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setRevealed(true)}
+                  className="flex items-center gap-2 font-mono text-xs px-4 py-2 border rounded-lg font-bold transition-all hover:brightness-110"
+                  style={{ background: "var(--acid)", borderColor: "var(--acid)", color: "var(--ink)" }}
                 >
-                  <code>{cppCode}</code>
-                </pre>
+                  <Eye size={13} /> REVEAL SOLUTION
+                </button>
               </div>
-            </details>
+            )}
+          </div>
+
+          {revealed && (
+            <div className="panel p-4 flex flex-wrap items-center gap-3" aria-label="Self grade">
+              <span className="font-mono text-xs uppercase tracking-widest" style={{ color: "var(--dim)" }}>
+                Did you get it?
+              </span>
+              <button
+                type="button"
+                onClick={() => setStatus(question.id, "done")}
+                aria-pressed={status === "done"}
+                className="flex items-center gap-1.5 font-mono text-[11px] font-bold border rounded-lg px-3 py-1.5 transition-all hover:brightness-110"
+                style={{
+                  borderColor: "var(--ok)",
+                  color: status === "done" ? "var(--ink)" : "var(--ok)",
+                  background: status === "done" ? "var(--ok)" : "color-mix(in srgb, var(--ok) 12%, transparent)",
+                }}
+              >
+                <Check size={12} /> I KNEW THIS
+              </button>
+              <button
+                type="button"
+                onClick={() => setStatus(question.id, "attempted")}
+                aria-pressed={status === "attempted"}
+                className="flex items-center gap-1.5 font-mono text-[11px] font-bold border rounded-lg px-3 py-1.5 transition-all hover:brightness-110"
+                style={{
+                  borderColor: "var(--signal)",
+                  color: status === "attempted" ? "var(--ink)" : "var(--signal)",
+                  background: status === "attempted" ? "var(--signal)" : "color-mix(in srgb, var(--signal) 12%, transparent)",
+                }}
+              >
+                STILL LEARNING
+              </button>
+            </div>
           )}
 
           <nav className="flex flex-col sm:flex-row gap-3 mt-2" aria-label="Adjacent problems">

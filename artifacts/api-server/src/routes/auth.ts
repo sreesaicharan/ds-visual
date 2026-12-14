@@ -5,6 +5,7 @@ import { db } from "@workspace/db";
 import { users, refreshTokens, emailTokens, userStats } from "@workspace/db/schema";
 import { eq, and, isNull, ne } from "drizzle-orm";
 import { requireAuthConfig } from "../lib/authConfig";
+import { sendPasswordResetEmail } from "../lib/mailer";
 import {
   hashPassword,
   verifyPassword,
@@ -420,7 +421,8 @@ router.post("/forgot-password", async (req: Request, res: Response) => {
       tokenHash,
       expiresAt: new Date(Date.now() + 60 * 60 * 1000), // 1 hour
     });
-    if (!isProduction) {
+    const sent = await sendPasswordResetEmail(email, token);
+    if (!sent && !isProduction) {
       req.log.info({ email, token }, "password reset token (dev only — no mailer configured)");
     }
   }

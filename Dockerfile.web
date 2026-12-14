@@ -1,0 +1,18 @@
+# Web frontend image (static build served by nginx, /api proxied to the
+# api service). Build context is the repo root:
+#   docker build -f Dockerfile.web -t dsa-trace-web .
+FROM node:24-alpine AS build
+WORKDIR /app
+RUN corepack enable
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY artifacts ./artifacts
+COPY lib ./lib
+RUN pnpm install --frozen-lockfile --filter @workspace/dsa-visualizer...
+ARG VITE_API_URL=""
+ENV PORT=8080 BASE_PATH=/ VITE_API_URL=${VITE_API_URL}
+RUN pnpm --filter @workspace/dsa-visualizer build
+
+FROM nginx:alpine
+COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/artifacts/dsa-visualizer/dist/public /usr/share/nginx/html
+EXPOSE 80

@@ -66,7 +66,7 @@ export const apiRateLimit: RequestHandler = (req, res, next) => {
   const isAnalyze =
     path === "/analyze" || path.startsWith("/analyze/") || path === "/analyze-alt";
   const isExtract =
-    path === "/explain-step" || path === "/step-chat" || path === "/extract-problem";
+    path === "/explain-step" || path === "/step-chat" || path === "/extract-problem" || path === "/hint";
   const isAnalyzeFamily = isAnalyze || isExtract;
 
   // Global cap of 60 analyze requests/min across the whole analyze family.

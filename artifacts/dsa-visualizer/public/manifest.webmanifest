@@ -1,0 +1,18 @@
+{
+  "name": "dsa-trace — visual dry-runs for algorithms",
+  "short_name": "dsa.trace",
+  "description": "Paste a problem. Watch it execute. Step-by-step dry-runs with live data-structure animation.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0a0a0b",
+  "theme_color": "#f0416a",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

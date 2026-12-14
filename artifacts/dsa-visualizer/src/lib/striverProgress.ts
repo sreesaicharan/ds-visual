@@ -4,7 +4,13 @@ import { markSyncDirty } from "./sync";
 /** Per-question completion status on the Striver sheet (absent = todo). */
 export type StriverStatus = "attempted" | "done";
 
-export type StriverProgressMap = Record<string, StriverStatus>;
+export interface StriverProgressEntry {
+  s: StriverStatus;
+  /** Epoch ms of the last status change (0 for legacy pre-timestamp entries). */
+  t: number;
+}
+
+export type StriverProgressMap = Record<string, StriverProgressEntry>;
 
 const STORAGE_KEY = "dsa-trace:striver-progress:v1";
 const CHANGE_EVENT = "dsa-trace:striver-progress";
@@ -17,7 +23,15 @@ function loadProgress(): StriverProgressMap {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
     const out: StriverProgressMap = {};
     for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-      if (v === "attempted" || v === "done") out[k] = v;
+      // Legacy format: bare status string. New format: {s, t}.
+      if (v === "attempted" || v === "done") out[k] = { s: v, t: 0 };
+      else if (
+        v && typeof v === "object" && !Array.isArray(v) &&
+        ((v as { s?: unknown }).s === "attempted" || (v as { s?: unknown }).s === "done")
+      ) {
+        const e = v as { s: StriverStatus; t?: unknown };
+        out[k] = { s: e.s, t: typeof e.t === "number" ? e.t : 0 };
+      }
     }
     return out;
   } catch {
@@ -41,6 +55,19 @@ export interface StriverCounts {
   todo: number;
 }
 
+function entryStatus(entry: StriverProgressEntry | string | undefined): StriverStatus | undefined {
+  if (!entry) return undefined;
+  return typeof entry === "string" ? (entry as StriverStatus) : entry.s;
+}
+
+export function progressTimestamp(
+  progress: StriverProgressMap,
+  id: string,
+): number {
+  const e = progress[id] as StriverProgressEntry | string | undefined;
+  return e && typeof e === "object" ? e.t : 0;
+}
+
 export function countProgress(
   progress: StriverProgressMap,
   ids: Iterable<string>,
@@ -50,11 +77,33 @@ export function countProgress(
   let total = 0;
   for (const id of ids) {
     total++;
-    const s = progress[id];
+    const s = entryStatus(progress[id]);
     if (s === "done") done++;
     else if (s === "attempted") attempted++;
   }
   return { total, done, attempted, todo: total - done - attempted };
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * Spaced-repetition due list: Attempted items untouched for 7+ days (or
+ * legacy entries with no timestamp) and Done items untouched for 30+ days.
+ */
+export function revisionDueIds(
+  progress: StriverProgressMap,
+  ids: Iterable<string>,
+  now: number = Date.now(),
+): string[] {
+  const due: string[] = [];
+  for (const id of ids) {
+    const s = entryStatus(progress[id]);
+    if (!s) continue;
+    const t = progressTimestamp(progress, id);
+    if (s === "attempted" && (t === 0 || now - t > 7 * DAY_MS)) due.push(id);
+    else if (s === "done" && t > 0 && now - t > 30 * DAY_MS) due.push(id);
+  }
+  return due;
 }
 
 /**
@@ -79,7 +128,7 @@ export function useStriverProgress() {
       setProgress((prev) => {
         const next = { ...prev };
         if (status === "todo") delete next[id];
-        else next[id] = status;
+        else next[id] = { s: status, t: Date.now() };
         saveProgress(next);
         window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
         return next;
@@ -89,7 +138,7 @@ export function useStriverProgress() {
   );
 
   const statusOf = useCallback(
-    (id: string): StriverStatus | "todo" => progress[id] ?? "todo",
+    (id: string): StriverStatus | "todo" => entryStatus(progress[id]) ?? "todo",
     [progress],
   );
 

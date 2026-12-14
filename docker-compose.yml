@@ -1,0 +1,51 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dsa}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dsa}
+      POSTGRES_DB: ${POSTGRES_DB:-dsatrace}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Apply both migrations on first boot:
+      #   0001 creates auth/sync tables, 0002 the analyze cache.
+      - ./lib/db/migrations/0001_auth_and_sync.sql:/docker-entrypoint-initdb.d/0001.sql:ro
+      - ./lib/db/migrations/0002_analyze_cache.sql:/docker-entrypoint-initdb.d/0002.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    environment:
+      PORT: "8080"
+      GROQ_API_KEY: ${GROQ_API_KEY:?GROQ_API_KEY is required}
+      DATABASE_URL: postgres://${POSTGRES_USER:-dsa}:${POSTGRES_PASSWORD:-dsa}@db:5432/${POSTGRES_DB:-dsatrace}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required (32+ characters)}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      SMTP_URL: ${SMTP_URL:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    expose:
+      - "8080"
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        VITE_API_URL: ""
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:

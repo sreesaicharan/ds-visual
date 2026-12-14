@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
-import { ChevronDown, ChevronRight, Download, GraduationCap, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, GraduationCap, RefreshCw, Search, Upload } from "lucide-react";
 import { AppHeader } from "../components/layout/AppHeader";
 import { StriverStatusRadio, type StatusChoice } from "../components/StriverStatusRadio";
 import { PlatformLinks } from "../components/PlatformLinks";
@@ -8,7 +8,7 @@ import { STRIVER_LINKS } from "../data/striverLinks";
 import { downloadQuestionHtml } from "../lib/htmlVisual";
 import { useHistory } from "../hooks/useHistory";
 import { computeStats } from "../hooks/useStats";
-import { countProgress, useStriverProgress } from "../lib/striverProgress";
+import { countProgress, revisionDueIds, useStriverProgress } from "../lib/striverProgress";
 import {
   STRIVER_QUESTIONS,
   STRIVER_STEPS,
@@ -35,6 +35,71 @@ export function LearnPage() {
     () => countProgress(progress, STRIVER_QUESTIONS.map((q) => q.id)),
     [progress],
   );
+
+  const dueQuestions = useMemo(
+    () =>
+      revisionDueIds(progress, STRIVER_QUESTIONS.map((q) => q.id))
+        .map((id) => BY_ID.get(id))
+        .filter((q): q is NonNullable<typeof q> => !!q),
+    [progress],
+  );
+
+  // Activity heatmap: last 119 days of analyzes (history) + progress touches.
+  const heatWeeks = useMemo(() => {
+    const counts = new Map<string, number>();
+    const bump = (ts: number) => {
+      if (!ts) return;
+      const d = new Date(ts);
+      const k = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    };
+    for (const e of history) bump(e.timestamp);
+    for (const entry of Object.values(progress)) bump(entry.t);
+    const days: Array<{ key: string; label: string; count: number }> = [];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    for (let i = 118; i >= 0; i--) {
+      const d = new Date(today.getTime() - i * 86_400_000);
+      const k = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      days.push({
+        key: k,
+        label: d.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+        count: counts.get(k) ?? 0,
+      });
+    }
+    const weeks: Array<typeof days> = [];
+    for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
+    return weeks;
+  }, [history, progress]);
+
+  function exportProgress() {
+    const raw = localStorage.getItem("dsa-trace:striver-progress:v1") ?? "{}";
+    const blob = new Blob(
+      [JSON.stringify({ app: "dsa-trace", exportedAt: new Date().toISOString(), progress: JSON.parse(raw) }, null, 2)],
+      { type: "application/json" },
+    );
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "dsa-trace-progress.json";
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  async function importProgress(file: File) {
+    try {
+      const parsed = JSON.parse(await file.text()) as { progress?: unknown };
+      const candidate = parsed && typeof parsed === "object" && "progress" in parsed ? parsed.progress : parsed;
+      if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
+        throw new Error("bad file");
+      }
+      localStorage.setItem("dsa-trace:striver-progress:v1", JSON.stringify(candidate));
+      window.location.reload();
+    } catch {
+      window.alert("That file is not a valid dsa-trace progress backup.");
+    }
+  }
   const donePct = overall.total ? (overall.done / overall.total) * 100 : 0;
   const attemptedPct = overall.total ? (overall.attempted / overall.total) * 100 : 0;
 
@@ -112,6 +177,104 @@ export function LearnPage() {
               <div style={{ width: `${donePct}%`, background: "var(--ok)" }} />
               <div style={{ width: `${attemptedPct}%`, background: "var(--signal)" }} />
             </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={exportProgress}
+                className="flex items-center gap-1.5 font-mono text-[11px] border border-line rounded-lg px-2.5 py-1.5 transition-colors hover:border-line-strong"
+                style={{ color: "var(--dim)", background: "var(--surface)" }}
+              >
+                <Download size={12} /> Export progress
+              </button>
+              <label
+                className="flex items-center gap-1.5 font-mono text-[11px] border border-line rounded-lg px-2.5 py-1.5 transition-colors hover:border-line-strong cursor-pointer"
+                style={{ color: "var(--dim)", background: "var(--surface)" }}
+              >
+                <Upload size={12} /> Import
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  className="sr-only"
+                  aria-label="Import progress backup JSON"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void importProgress(f);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
+          </section>
+
+          {/* Revision due (spaced repetition) */}
+          {dueQuestions.length > 0 && (
+            <section className="panel p-4" style={{ borderColor: "var(--signal)" }} aria-label="Due for revision">
+              <p className="font-mono text-xs uppercase tracking-[0.2em] flex items-center gap-2 mb-1" style={{ color: "var(--signal)" }}>
+                <RefreshCw size={13} /> Due for revision ({dueQuestions.length})
+              </p>
+              <p className="font-mono text-[11px] mb-3" style={{ color: "var(--dim)" }}>
+                Attempted 7+ days ago or Done 30+ days ago — quick refresh keeps them solid.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {dueQuestions.slice(0, 14).map((q) => (
+                  <Link
+                    key={q.id}
+                    href={`/learn/${q.id}`}
+                    className="font-mono text-xs border rounded-lg px-2.5 py-1.5 transition-colors hover:border-line-strong"
+                    style={{ borderColor: "var(--line)", color: "var(--fg)", background: "var(--surface)" }}
+                  >
+                    {q.title}
+                  </Link>
+                ))}
+                {dueQuestions.length > 14 && (
+                  <span className="font-mono text-[11px] self-center" style={{ color: "var(--dim)" }}>
+                    +{dueQuestions.length - 14} more below
+                  </span>
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* Activity heatmap */}
+          <section className="panel p-4" aria-label="Activity last 119 days">
+            <p className="font-mono text-[10px] uppercase tracking-[0.25em] mb-3" style={{ color: "var(--dim)" }}>
+              activity · last 119 days
+            </p>
+            <div className="flex gap-[3px] overflow-x-auto pb-1" role="img" aria-label="Activity heatmap of analyzes and sheet updates">
+              {heatWeeks.map((week, wi) => (
+                <div key={wi} className="flex flex-col gap-[3px] flex-shrink-0">
+                  {week.map((day) => (
+                    <div
+                      key={day.key}
+                      title={`${day.label}: ${day.count} activit${day.count === 1 ? "y" : "ies"}`}
+                      className="w-3 h-3 rounded-[3px]"
+                      style={{
+                        background:
+                          day.count === 0
+                            ? "var(--elevated)"
+                            : `color-mix(in srgb, var(--acid) ${Math.min(100, 25 + day.count * 25)}%, var(--elevated))`,
+                      }}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+            <p className="font-mono text-[10px] mt-2 flex items-center gap-1.5" style={{ color: "var(--dim)" }}>
+              less
+              {[0, 1, 2, 3].map((lvl) => (
+                <span
+                  key={lvl}
+                  className="inline-block w-3 h-3 rounded-[3px]"
+                  style={{
+                    background:
+                      lvl === 0
+                        ? "var(--elevated)"
+                        : `color-mix(in srgb, var(--acid) ${25 + lvl * 25}%, var(--elevated))`,
+                  }}
+                />
+              ))}
+              more
+            </p>
           </section>
 
           {/* Search + filters */}

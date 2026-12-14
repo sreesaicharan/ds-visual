@@ -158,7 +158,6 @@ const LC_SLUGS = {
   "s2-merge_sort": "sort-an-array",
   "s2-quick_sort": "sort-an-array",
   "s3-max_subarray_sum_index": "maximum-subarray",
-  "s3-sub_array_xor_k": "subarray-sum-equals-k",
   "s4-find_sqrt_of_n": "sqrtx",
   "s7-combination_sum2": "combination-sum-ii",
   "s7-generate_parenthesis": "generate-parentheses",
@@ -177,7 +176,23 @@ const LC_SLUGS = {
   "s16-coin_change2": "coin-change-ii",
   "s16-cherry_pickup": "cherry-pickup",
   "s12-min_num_coins": "coin-change",
+  "s15-no_of_islands_2": "number-of-islands-ii",
+  "s16-unique_path2": "unique-paths-ii",
+  "s15-city_smallest_neighbour_at_threshold":
+    "find-the-city-with-the-smallest-number-of-neighbors-at-a-threshold-distance",
+  "s17-maximize_xor_of_2_nums": "maximum-xor-of-two-numbers-in-an-array",
+  "s13-iterative_postorder": "binary-tree-postorder-traversal",
+  "s13-iterative_postorder_1_stack": "binary-tree-postorder-traversal",
 };
+
+// Problems whose canonical home is GeeksforGeeks (search page beats a wrong
+// guessed slug; XOR-subarray and Dijkstra have no stable LeetCode slug).
+const FORCE_GFG_SEARCH = new Set([
+  "s3-sub_array_xor_k",
+  "s3-sub_array_xor_k_optimal",
+  "s15-dijkstra",
+  "s16-01knapsack",
+]);
 
 const LABELS = {
   leetcode: "LeetCode",
@@ -220,7 +235,7 @@ for (const q of ours) {
   if (!(merged.leetcode || merged.gfg || merged.youtube || merged.article || merged.cn)) {
     // Last resort: platform search page for this exact title (always resolves).
     const query = encodeURIComponent(q.title);
-    if (q.stepNo === 1 || q.stepNo === 8) {
+    if (q.stepNo === 1 || q.stepNo === 8 || FORCE_GFG_SEARCH.has(q.id)) {
       merged.gfg = `https://www.geeksforgeeks.org/search/?q=${query}`;
     } else {
       merged.leetcode = `https://leetcode.com/problems/?search=${query}`;

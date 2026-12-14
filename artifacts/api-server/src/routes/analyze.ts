@@ -1,6 +1,10 @@
 import { Router, type Response } from "express";
 import OpenAI from "openai";
 import { createHash } from "crypto";
+import { eq } from "drizzle-orm";
+import { db } from "@workspace/db";
+import { analyzeCache } from "@workspace/db/schema";
+import { logger } from "../lib/logger";
 
 const router = Router();
 
@@ -41,6 +45,52 @@ function setCacheByKey(key: string, result: unknown, model: string): void {
     responseCache.delete(oldest);
   }
   responseCache.set(key, { result, ts: Date.now(), model });
+}
+
+/* ── Persistent (Postgres) analyze cache — active only with DATABASE_URL ── */
+let dbCacheWarned = false;
+
+async function dbCacheGet(key: string): Promise<CacheEntry | undefined> {
+  if (!process.env["DATABASE_URL"]) return undefined;
+  try {
+    const [row] = await db
+      .select()
+      .from(analyzeCache)
+      .where(eq(analyzeCache.key, key))
+      .limit(1);
+    if (!row) return undefined;
+    const ts = new Date(row.createdAt).getTime();
+    if (Date.now() - ts > CACHE_TTL_MS) {
+      await db.delete(analyzeCache).where(eq(analyzeCache.key, key));
+      return undefined;
+    }
+    return { result: row.result, ts, model: row.model };
+  } catch (err) {
+    if (!dbCacheWarned) {
+      dbCacheWarned = true;
+      logger.warn({ err }, "analyze db cache get failed — memory cache only");
+    }
+    return undefined;
+  }
+}
+
+async function dbCacheSet(key: string, result: unknown, model: string): Promise<void> {
+  if (!process.env["DATABASE_URL"]) return;
+  try {
+    const now = new Date();
+    await db
+      .insert(analyzeCache)
+      .values({ key, result, model, createdAt: now })
+      .onConflictDoUpdate({
+        target: analyzeCache.key,
+        set: { result, model, createdAt: now },
+      });
+  } catch (err) {
+    if (!dbCacheWarned) {
+      dbCacheWarned = true;
+      logger.warn({ err }, "analyze db cache set failed — memory cache only");
+    }
+  }
 }
 
 function getExplainCached(key: string): string | undefined {
@@ -341,6 +391,16 @@ router.post("/analyze", async (req, res) => {
     return;
   }
 
+  // Persistent cache (Postgres when configured): survives restarts.
+  const dbCached = await dbCacheGet(key);
+  if (dbCached && isUsableAnalysis(dbCached.result)) {
+    setCacheByKey(key, dbCached.result, dbCached.model);
+    req.log.info({ model: dbCached.model }, "analyze: db cache hit");
+    res.locals.model = dbCached.model;
+    res.json({ result: dbCached.result, cached: true, model: dbCached.model });
+    return;
+  }
+
   const client = new OpenAI({ apiKey, baseURL: "https://api.groq.com/openai/v1" });
 
   async function callWithFallback(prompt: string): Promise<{ text: string; model: string }> {
@@ -385,6 +445,7 @@ router.post("/analyze", async (req, res) => {
       throw new Error("AI returned an incomplete visualization (missing code or steps). Please try again.");
     }
     setCacheByKey(key, parsed, usedModel);
+    void dbCacheSet(key, parsed, usedModel);
     return { parsed, model: usedModel };
   }
 
@@ -437,6 +498,15 @@ router.post("/analyze-alt", async (req, res) => {
     req.log.info({ model: cached.model }, "analyze-alt: cache hit");
     res.locals.model = cached.model;
     res.json({ result: cached.result, cached: true, model: cached.model });
+    return;
+  }
+
+  const altDbCached = await dbCacheGet(key);
+  if (altDbCached && isUsableAnalysis(altDbCached.result)) {
+    setCacheByKey(key, altDbCached.result, altDbCached.model);
+    req.log.info({ model: altDbCached.model }, "analyze-alt: db cache hit");
+    res.locals.model = altDbCached.model;
+    res.json({ result: altDbCached.result, cached: true, model: altDbCached.model });
     return;
   }
 
@@ -502,6 +572,7 @@ router.post("/analyze-alt", async (req, res) => {
       throw new Error("AI returned an incomplete visualization (missing code or steps). Please try again.");
     }
     setCacheByKey(key, parsed, usedModel);
+    void dbCacheSet(key, parsed, usedModel);
     return { parsed, model: usedModel };
   }
 
@@ -714,6 +785,66 @@ Use the URL slug to identify the problem. Include: problem title, description, i
     } else {
       res.status(502).json({ error: `AI error: ${detail}` });
     }
+  }
+});
+
+// ── /api/hint ──────────────────────────────────────────────────────────────
+// Progressive hints for sheet solution pages: level 1 names the pattern,
+// level 2 outlines the approach, level 3 adds pseudocode-level detail.
+// Never returns compilable code.
+router.post("/hint", async (req, res) => {
+  const apiKey = process.env["GROQ_API_KEY"] ?? process.env["VITE_GROQ_API_KEY"];
+  if (!apiKey) { res.status(500).json({ error: "GROQ_API_KEY is not configured." }); return; }
+
+  const { title, stepTitle, topicTitle, level } = req.body as {
+    title?: unknown; stepTitle?: unknown; topicTitle?: unknown; level?: unknown;
+  };
+  if (!title || typeof title !== "string" || !title.trim()) {
+    res.status(400).json({ error: "title is required." });
+    return;
+  }
+  const safeLevel = Math.min(3, Math.max(1, Math.floor(Number(level) || 1)));
+  const safeStep = typeof stepTitle === "string" ? stepTitle : "";
+  const safeTopic = typeof topicTitle === "string" ? topicTitle : "";
+
+  const key = createHash("sha256")
+    .update(`hint:${safeLevel}:${safeStep}:${safeTopic}:${title.trim().toLowerCase()}`)
+    .digest("hex");
+  const cached = getExplainCached(key);
+  if (cached !== undefined) {
+    res.json({ hint: cached });
+    return;
+  }
+
+  const systemPrompt =
+    safeLevel === 1
+      ? "You are a DSA tutor giving a DIRECTIONAL hint only. Name the pattern/data structure to use and the single key insight in 1-2 sentences. Do NOT give step-by-step instructions, pseudocode, or code."
+      : safeLevel === 2
+        ? "You are a DSA tutor giving an APPROACH hint. Outline the solution approach step-by-step in plain words (no code), and mention the target time/space complexity. Do not write actual code."
+        : "You are a DSA tutor giving a DETAILED hint. Give a pseudocode-level outline (short pseudo-lines are okay, but no compilable code in any language), the complexity analysis, and edge cases to watch for.";
+
+  const client = new OpenAI({ apiKey, baseURL: "https://api.groq.com/openai/v1" });
+  try {
+    const hint = (
+      await groqText(client, {
+        model: "qwen/qwen3.8-27b",
+        messages: [
+          { role: "system", content: systemPrompt },
+          {
+            role: "user",
+            content: `Problem: ${title.trim()}\nSection: ${safeStep} — ${safeTopic}\nHint level ${safeLevel} of 3.`,
+          },
+        ],
+        temperature: 0.3,
+        max_tokens: 260,
+      })
+    ).trim();
+    setExplainCached(key, hint);
+    req.log.info({ level: safeLevel }, "hint: success");
+    res.json({ hint });
+  } catch (err) {
+    req.log.error({ err: errInfo(err) }, "hint: failed");
+    sendUpstreamError(res, err);
   }
 });
 

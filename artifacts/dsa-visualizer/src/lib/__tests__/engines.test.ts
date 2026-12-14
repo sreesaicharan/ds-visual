@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { runJavaMain, runJavaTrace } from "../javaInterp";
 import { traceResultToAnalysis } from "../traceResult";
 import { buildQuestionHtml, buildResultHtml, detectVisualKind } from "../htmlVisual";
-import { countProgress } from "../striverProgress";
+import { countProgress, revisionDueIds } from "../striverProgress";
 import type { StriverQuestionRef } from "../../data/striverSheet";
 import type { AnalysisResult } from "../ai/types";
 
@@ -217,9 +217,25 @@ describe("standalone HTML visualizations", () => {
 describe("striver progress counting", () => {
   it("counts done/attempted/todo over an id list", () => {
     const counts = countProgress(
-      { a: "done", b: "attempted", c: "done" },
+      { a: { s: "done", t: 10 }, b: { s: "attempted", t: 20 }, c: { s: "done", t: 30 } },
       ["a", "b", "c", "d"],
     );
     expect(counts).toEqual({ total: 4, done: 2, attempted: 1, todo: 1 });
+  });
+
+  it("flags spaced-repetition due ids (attempted 7d+, done 30d+, legacy attempted)", () => {
+    const now = 100 * 86_400_000;
+    const due = revisionDueIds(
+      {
+        recentAttempt: { s: "attempted", t: now - 2 * 86_400_000 },
+        staleAttempt: { s: "attempted", t: now - 10 * 86_400_000 },
+        legacyAttempt: { s: "attempted", t: 0 },
+        freshDone: { s: "done", t: now - 5 * 86_400_000 },
+        staleDone: { s: "done", t: now - 45 * 86_400_000 },
+      },
+      ["recentAttempt", "staleAttempt", "legacyAttempt", "freshDone", "staleDone", "todo"],
+      now,
+    );
+    expect(due).toEqual(["staleAttempt", "legacyAttempt", "staleDone"]);
   });
 });
