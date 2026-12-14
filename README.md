@@ -16,7 +16,7 @@ Paste a DSA problem (or load one from the example bank), and the app produces an
 - **Predict mode:** alongside recall mode, asks "what will `<var>` be after this step?" with four shuffled options derived from the per-step variable snapshots (no extra AI calls). Correct/wrong chips, `1`–`4` shortcuts, skip, running score, summary toast.
 - **Animation export:** GIF (encoded in a Web Worker) or WebM (offscreen canvas + `MediaRecorder`), with configurable seconds-per-step and width, an even 60-step sample cap, progress + cancel, preview, and a `dsa-trace-<title>` filename.
 - **Compiler page** (`/compiler`, lazy-loaded): in-browser playground with Python (Pyodide 0.29.3 in a Web Worker) and Java (the same subset interpreter as trace mode, incl. `Scanner` stdin) modes — no code ever runs on the API server. CodeMirror editor with per-language highlighting (token syntax theme, font/tab settings), stdin tab feeding `input()`/`Scanner`, per-language starter templates (Hello world, Two Sum, Read input), debounced localStorage autosave per language, streamed output with Copy/Clear, red gutter marker on the error line with traceback click-to-jump, 10s timeout and Stop via worker restart (Python). The visualizer's Python code panel can hand its code over via **Open in compiler**.
-- **API server** (`artifacts/api-server`, Express 5): `POST /api/analyze` (Groq, with model fallback + caching), `POST /api/explain-step`, `POST /api/step-chat`, `POST /api/extract-problem`, `GET /api/healthz`.
+- **API server** (`artifacts/api-server`, Express 5): `POST /api/analyze` + `/api/analyze-alt` (Groq, with model fallback + caching), `POST /api/explain-step`, `POST /api/step-chat`, `POST /api/extract-problem`, `POST /api/hint` (progressive sheet hints, levels 1–3, never code), auth routes under `/api/auth/*`, `GET/PUT /api/sync/state`, `GET /api/healthz`.
 - Client validates the AI response against a Zod schema before rendering.
 
 ## Keyboard
@@ -102,7 +102,7 @@ Then open <http://localhost:18577>. The app is at `/` (analyze) and `/visualize`
 | `BASE_PATH` | Vite | base path for the app (must be set; `/` here) |
 | `VITE_API_URL` | Vite frontend | Base URL of the API when served cross-origin (e.g. `http://localhost:8080`); unset = same-origin (dev/preview proxy to `VITE_API_PROXY`) |
 | `VITE_API_PROXY` | Vite frontend | Dev/preview proxy target for `/api` (default `http://localhost:8099`) |
-| `GROQ_API_KEY` | API server | Groq API key for `/api/analyze`, `/api/explain-step`, `/api/step-chat`, `/api/extract-problem` (required — server exits at startup without it) |
+| `GROQ_API_KEY` | API server | Groq API key for `/api/analyze` (+alt), `/api/explain-step`, `/api/step-chat`, `/api/extract-problem`, `/api/hint` (required — server exits at startup without it) |
 | `DATABASE_URL` | API server | PostgreSQL connection string for accounts + sync (`postgres://user:pass@host:5432/db`). Optional: without it the server still runs in guests-only mode and auth/sync endpoints return a clear `503` |
 | `JWT_SECRET` | API server | Access-token signing secret, **at least 32 characters** (required, together with `DATABASE_URL`, for accounts to be enabled) |
 | `SYNC_RATE_PER_MIN` | API server | `/api/sync/*` rate limit override (default `60`) |
@@ -110,7 +110,7 @@ Then open <http://localhost:18577>. The app is at `/` (analyze) and `/visualize`
 | `APP_BASE_URL` | API server | Public base URL used in reset-email links (default `http://localhost:8080`) |
 | `ALLOWED_ORIGINS` | API server | Comma-separated CORS allowlist (e.g. `https://your-site.example,http://localhost:18577`). Empty = permissive in dev (`NODE_ENV` unset/development), deny cross-origin in production |
 | `ANALYZE_RATE_PER_MIN` | API server | Optional override for the `/api/analyze` + `/api/analyze-alt` rate limit (default `10`) |
-| `EXTRACT_RATE_PER_MIN` | API server | Optional override for `/api/explain-step`, `/api/step-chat`, `/api/extract-problem` (default `30`) |
+| `EXTRACT_RATE_PER_MIN` | API server | Optional override for `/api/explain-step`, `/api/step-chat`, `/api/extract-problem`, `/api/hint` (default `30`) |
 | `GLOBAL_ANALYZE_RATE_PER_MIN` | API server | Global cap of analyze-family requests per minute (default `60`) |
 | `TRUST_PROXY` | API server | Trust proxy hop count (default `1`); set to `0` behind a direct connection |
 | `LOG_LEVEL` | API server | pino log level (default `info`) |
@@ -141,13 +141,13 @@ Vitest suites run in GitHub Actions (`.github/workflows/ci.yml`) on every push/P
 2. Run the API with env set: `PORT`, `GROQ_API_KEY` (required — the server fails fast without it), and `ALLOWED_ORIGINS` set to your frontend's origin(s). Behind a reverse proxy, either serve the frontend same-origin (leave `VITE_API_URL` empty) or add the public site origin to `ALLOWED_ORIGINS`. For accounts, also set `DATABASE_URL` + `JWT_SECRET` (see *Accounts & sync* above). Alternatively `docker compose up --build` runs the full stack (Postgres with migrations auto-applied, API, nginx web with `/api` proxy) from `GROQ_API_KEY` + `JWT_SECRET` in the environment.
 3. Serve `artifacts/dsa-visualizer/dist/public` with any static host.
 4. Health check: `GET /api/healthz` → `{ "status": "ok" }`.
-5. Protection built in: per-IP rate limits (analyze 10/min, other routes 30/min → `429 { "error": "rate_limited", "retryAfter": <seconds> }` + `Retry-After` header), 100kb JSON body limit, 8,000-char problem-text cap, 45s Groq timeout (504), 48h/24h in-memory caches capped at 200 entries.
+5. Protection built in: per-IP rate limits (analyze 10/min, other routes 30/min → `429 { "error": "rate_limited", "retryAfter": <seconds> }` + `Retry-After` header), 100kb JSON body limit, 8,000-char problem-text cap, 45s Groq timeout (504), 48h/24h caches capped at 200 entries (analyze additionally persisted in Postgres when `DATABASE_URL` is set).
 
 To test the 429 path locally: start the API with `$env:ANALYZE_RATE_PER_MIN='2'`, then submit **Analyze** 3 times quickly — the 3rd shows the rate-limit toast with a live countdown and disables the button until it ends.
 
 ## Infrastructure & resilience
 
-- **Rate limiting (per IP, in-memory):** `/api/analyze` + `/api/analyze-alt`: 10/min (override `ANALYZE_RATE_PER_MIN`); `/api/explain-step`, `/api/step-chat`, `/api/extract-problem`: 30/min (override `EXTRACT_RATE_PER_MIN`); global cap of 60 analyze-family requests/min (override `GLOBAL_ANALYZE_RATE_PER_MIN`). Exceeding a limit returns `429` with header `Retry-After: <seconds>` and body `{ "error": "rate_limited", "retryAfter": <seconds> }`. The client shows a live-countdown toast, disables **Analyze** until the window resets, and preserves your input.
+- **Rate limiting (per IP, in-memory):** `/api/analyze` + `/api/analyze-alt`: 10/min (override `ANALYZE_RATE_PER_MIN`); `/api/explain-step`, `/api/step-chat`, `/api/extract-problem`, `/api/hint`: 30/min (override `EXTRACT_RATE_PER_MIN`); global cap of 60 analyze-family requests/min (override `GLOBAL_ANALYZE_RATE_PER_MIN`). Exceeding a limit returns `429` with header `Retry-After: <seconds>` and body `{ "error": "rate_limited", "retryAfter": <seconds> }`. The client shows a live-countdown toast, disables **Analyze** until the window resets, and preserves your input.
 - **Request guards:** JSON bodies capped at 100kb (413 beyond that), problem text capped at 8,000 characters (400 beyond that), CORS allowlist via `ALLOWED_ORIGINS` (permissive only outside production).
 - **Groq calls:** 45s timeout via `AbortController` → `504` on timeout. On a Groq 429 the server reads `retry-after` and tries the next model in `MODELS`; if all models are rate-limited it returns our own `429` with `retryAfter`. Exactly one retry on 5xx/network errors.
 - **Dedupe + caching:** identical in-flight analyze requests (same text hash) share one upstream call. Server caches analyze responses 48h and explain/extract responses 24h, each capped at ~200 entries (simple LRU); analyze results are additionally persisted in Postgres (`analyze_cache`, migration 0002) when `DATABASE_URL` is set, surviving restarts and shared across instances. The client also caches the last ~20 analyze results in `localStorage` keyed by a hash of the problem text and checks it before calling the API.
@@ -160,7 +160,7 @@ To test the 429 path locally: start the API with `$env:ANALYZE_RATE_PER_MIN='2'`
 ## Notes / gotchas
 
 - `pnpm-workspace.yaml` overrides strip non-Linux native binaries (esbuild, rollup, @tailwindcss/oxide, lightningcss). On Windows those binaries are missing unless the `win32` override lines are removed temporarily and the workspace is reinstalled.
-- The Groq model list in `artifacts/api-server/src/routes/analyze.ts` (`MODELS`) and the hardcoded model in the explain/step-chat handlers may need updating if your Groq key has access to different models.
-- The API server caches analyze responses for 48h and explain/step-chat responses for 24h.
+- The Groq model list in `artifacts/api-server/src/routes/analyze.ts` (`MODELS`) and the hardcoded models in the explain/step-chat/hint handlers may need updating if your Groq key has access to different models.
+- The API server caches analyze responses for 48h and explain/step-chat/hint responses for 24h (in-memory); analyze results are also persisted in Postgres (`analyze_cache`) when `DATABASE_URL` is set.
 - **Usage heatmap (local tooling):** third-party `oc-stats` only understands the OpenCode V1 DB schema, so on OpenCode V2 it shows stale data (V2 support is still an unmerged upstream PR). For a live V2 heatmap use `oc-heatmap`, which reads `session_v2` / `session_message` from `~/.local/share/opencode/opencode.db` and opens a 365-day activity page in the browser.
 - **Compiler limitations:** no pip and no network from user code — only Pyodide's bundled stdlib is available (extra packages would need on-demand loading); execution is single-threaded with a 10s timeout (Stop/timeout restarts the worker) and output capped at ~200KB. First load downloads Pyodide from jsDelivr, so `/compiler` needs internet once — offline/CDN-blocked shows a Retry failure state instead of running.

@@ -6,6 +6,8 @@ All notable changes to dsa-trace are documented here. Format based on
 ## [Unreleased]
 
 ### Added
+- Curated Java solutions for all 402 Striver A2Z sheet questions and
+  upgraded platform links (LC 283, GFG 351, YT 299, articles 330, CN 309)
 - Accounts & cloud sync on PostgreSQL (Drizzle): scrypt/JWT auth with
   rotating refresh cookies, password reset, last-write-wins state sync
 - Test suites (Vitest) for the Java interpreter/trace engine, HTML
